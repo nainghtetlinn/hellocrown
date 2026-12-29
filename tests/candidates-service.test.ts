@@ -589,4 +589,40 @@ describe("candidates service", () => {
     expect(storage.putCalls).toHaveLength(putsAfterBob);
     expect(storage.deleteCalls).toHaveLength(deletesBeforeLock);
   });
+
+  it("rolls back newly uploaded photo if the DB transaction fails after upload", async () => {
+    const event = await createEvent(deps(), { name: "Race Event" });
+    const originalPut = storage.put.bind(storage);
+    let uploadedKey = "";
+
+    storage.put = async (input) => {
+      const stored = await originalPut(input);
+      uploadedKey = stored.key;
+      // Simulate event opening concurrently right while photo upload is in flight
+      await ctx.db
+        .update(events)
+        .set({ manualState: "open", hasOpenedVoting: true })
+        .where(eq(events.id, event.id));
+      return stored;
+    };
+
+    try {
+      await expect(
+        createCandidate(deps(), {
+          eventId: event.id,
+          name: "Concurrent Alice",
+          rollNo: "CS-99",
+          gender: "female",
+          photo: { body: makeJpeg(), contentType: "image/jpeg" },
+        }),
+      ).rejects.toMatchObject({ code: "ROSTER_LOCKED", status: 409 });
+    } finally {
+      storage.put = originalPut;
+    }
+
+    expect(uploadedKey).not.toBe("");
+    expect(storage.objects.has(uploadedKey)).toBe(false);
+    expect(storage.deleteCalls).toContain(uploadedKey);
+    expect(await listCandidates(deps(), { eventId: event.id })).toHaveLength(0);
+  });
 });

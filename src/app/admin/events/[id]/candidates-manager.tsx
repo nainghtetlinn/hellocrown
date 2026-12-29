@@ -22,35 +22,32 @@ import { GenderSelect } from "@/components/gender-select";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
-  ALLOWED_CANDIDATE_PHOTO_MIME_TYPES,
   CANDIDATE_PHOTO_ACCEPT,
-  MAX_CANDIDATE_PHOTO_BYTES,
+  CandidatePhotoValidationError,
+  validateCandidatePhotoMetadata,
 } from "@/lib/candidates/photo";
+import type { SerializedCandidate } from "@/lib/candidates/serialize";
 import type { Gender } from "@/lib/titles/constants";
 import {
   type CandidateActionResult,
   createCandidateAction,
   deleteCandidateAction,
-  type SerializedCandidate,
   updateCandidateAction,
 } from "./actions";
 
 function validateClientPhotoFile(file: File): string | null {
-  if (file.size === 0) {
-    return "Candidate photo is empty.";
+  try {
+    validateCandidatePhotoMetadata({
+      size: file.size,
+      contentType: file.type,
+    });
+    return null;
+  } catch (error) {
+    if (error instanceof CandidatePhotoValidationError) {
+      return `${error.message}.`;
+    }
+    return "Invalid photo file.";
   }
-  if (file.size > MAX_CANDIDATE_PHOTO_BYTES) {
-    return "Candidate photo must be 5 MB or smaller.";
-  }
-  const normalizedType = file.type.split(";")[0]?.trim().toLowerCase() ?? "";
-  if (
-    !(ALLOWED_CANDIDATE_PHOTO_MIME_TYPES as readonly string[]).includes(
-      normalizedType,
-    )
-  ) {
-    return "Candidate photo must be a JPEG, PNG, or WebP image.";
-  }
-  return null;
 }
 
 function CandidatePhoto({ src, alt }: { src: string; alt: string }) {
@@ -97,6 +94,7 @@ export function CandidatesManager({
   const [isAdding, setIsAdding] = useState(false);
 
   const [listError, setListError] = useState<string | null>(null);
+  const [editError, setEditError] = useState<string | null>(null);
   const [isBusy, setIsBusy] = useState(false);
 
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -137,6 +135,7 @@ export function CandidatesManager({
     setEditingRollNo("");
     setEditingPhotoFile(null);
     setEditingPhotoPreview(null);
+    setEditError(null);
     if (editFileInputRef.current) {
       editFileInputRef.current.value = "";
     }
@@ -152,6 +151,7 @@ export function CandidatesManager({
     const reportError = options.onError ?? setListError;
     setListError(null);
     setAddError(null);
+    setEditError(null);
     setIsBusy(true);
     try {
       const result = await action();
@@ -191,7 +191,7 @@ export function CandidatesManager({
   }
 
   function handleEditPhotoChange(e: ChangeEvent<HTMLInputElement>) {
-    setListError(null);
+    setEditError(null);
     const file = e.target.files?.[0] ?? null;
     if (!file) {
       setEditingPhotoFile(null);
@@ -200,7 +200,7 @@ export function CandidatesManager({
     }
     const validationError = validateClientPhotoFile(file);
     if (validationError) {
-      setListError(validationError);
+      setEditError(validationError);
       setEditingPhotoFile(null);
       setEditingPhotoPreview(null);
       if (editFileInputRef.current) {
@@ -260,6 +260,7 @@ export function CandidatesManager({
   function startEdit(candidate: SerializedCandidate) {
     if (isRosterLocked) return;
     setListError(null);
+    setEditError(null);
     setConfirmDeleteId(null);
     setEditingId(candidate.id);
     setEditingName(candidate.name);
@@ -279,11 +280,11 @@ export function CandidatesManager({
     const trimmedName = editingName.trim();
     const trimmedRollNo = editingRollNo.trim();
     if (!trimmedName) {
-      setListError("Candidate name is required.");
+      setEditError("Candidate name is required.");
       return;
     }
     if (!trimmedRollNo) {
-      setListError("Roll number is required.");
+      setEditError("Roll number is required.");
       return;
     }
 
@@ -296,13 +297,14 @@ export function CandidatesManager({
     if (editingPhotoFile) {
       const fileError = validateClientPhotoFile(editingPhotoFile);
       if (fileError) {
-        setListError(fileError);
+        setEditError(fileError);
         return;
       }
       formData.set("photo", editingPhotoFile);
     }
 
     await runMutation(() => updateCandidateAction(formData), {
+      onError: setEditError,
       onSuccess: resetEditState,
     });
   }
@@ -329,8 +331,8 @@ export function CandidatesManager({
           </span>
         </div>
         <p className="text-sm text-muted-foreground">
-          Add each fresher with a unique roll number, Male/Female gender, and a
-          JPEG, PNG, or WebP photo (max 5 MB).
+          Add each Candidate with a unique roll number, Male/Female gender, and
+          a JPEG, PNG, or WebP photo (max 5 MB).
         </p>
       </div>
 
@@ -342,7 +344,8 @@ export function CandidatesManager({
             <p className="mt-0.5 text-amber-800/90 dark:text-amber-200/90">
               Voting has already opened (or started) for this event, so
               Candidates can no longer be added, edited, or deleted — even if
-              voting is currently toggled off.
+              voting is currently toggled off. Deleting the entire Event is the
+              only destructive change remaining.
             </p>
           </div>
         </output>
@@ -550,6 +553,12 @@ export function CandidatesManager({
                         className="h-9 w-full rounded-md border border-input bg-transparent px-2.5 py-1.5 text-xs file:mr-2 file:rounded file:border-0 file:bg-muted file:px-2 file:py-0.5 file:text-xs file:font-medium focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50"
                       />
                     </div>
+
+                    {editError ? (
+                      <p role="alert" className="text-xs text-destructive">
+                        {editError}
+                      </p>
+                    ) : null}
 
                     <div className="mt-auto flex flex-wrap gap-2 pt-1">
                       <Button

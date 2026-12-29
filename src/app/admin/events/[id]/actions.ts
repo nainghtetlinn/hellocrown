@@ -5,8 +5,16 @@ import { getDb } from "@/db";
 import { AuthError, requireAdmin } from "@/lib/auth/admin-guard";
 import { getServerSession } from "@/lib/auth/session";
 import {
+  type CandidatePhotoInput,
+  CandidatePhotoValidationError,
+  validateCandidatePhotoMetadata,
+} from "@/lib/candidates/photo";
+import {
+  type SerializedCandidate,
+  serializeCandidate,
+} from "@/lib/candidates/serialize";
+import {
   CandidateError,
-  type CandidateSummary,
   createCandidate,
   deleteCandidate,
   updateCandidate,
@@ -27,31 +35,12 @@ export type RosterActionFailure = {
   code?: AuthError["code"] | TitleError["code"] | CandidateError["code"];
 };
 
-export type TitleActionFailure = RosterActionFailure;
-
-export type TitleActionResult<T = unknown> =
+export type RosterActionResult<T = unknown> =
   | (T extends object ? { ok: true } & T : { ok: true })
   | RosterActionFailure;
 
-export type CandidateActionResult<T = unknown> =
-  | (T extends object ? { ok: true } & T : { ok: true })
-  | RosterActionFailure;
-
-export type SerializedCandidate = Omit<
-  CandidateSummary,
-  "createdAt" | "updatedAt"
-> & {
-  createdAt: string;
-  updatedAt: string;
-};
-
-function serializeCandidate(candidate: CandidateSummary): SerializedCandidate {
-  return {
-    ...candidate,
-    createdAt: candidate.createdAt.toISOString(),
-    updatedAt: candidate.updatedAt.toISOString(),
-  };
-}
+export type TitleActionResult<T = unknown> = RosterActionResult<T>;
+export type CandidateActionResult<T = unknown> = RosterActionResult<T>;
 
 function toActionError(error: unknown): RosterActionFailure {
   if (
@@ -74,9 +63,9 @@ async function readFormPhoto(
   formData: FormData,
   key: string,
   required: boolean,
-): Promise<{ body: Uint8Array; contentType: string } | undefined> {
+): Promise<CandidatePhotoInput | undefined> {
   const value = formData.get(key);
-  if (!(value instanceof File) || value.size === 0) {
+  if (!(value instanceof File) || (value.size === 0 && value.name === "")) {
     if (required) {
       throw new CandidateError(
         "VALIDATION_ERROR",
@@ -86,6 +75,18 @@ async function readFormPhoto(
     return undefined;
   }
 
+  try {
+    validateCandidatePhotoMetadata({
+      size: value.size,
+      contentType: value.type,
+    });
+  } catch (error) {
+    if (error instanceof CandidatePhotoValidationError) {
+      throw new CandidateError("VALIDATION_ERROR", error.message);
+    }
+    throw error;
+  }
+
   const bytes = new Uint8Array(await value.arrayBuffer());
   return {
     body: bytes,
@@ -93,20 +94,19 @@ async function readFormPhoto(
   };
 }
 
-async function runAdminTitleAction<T extends object>(
-  eventId: string,
+async function runAdminRosterAction<T extends object>(
   fn: (
     session: NonNullable<Awaited<ReturnType<typeof getServerSession>>>,
-  ) => Promise<T>,
-): Promise<TitleActionResult<T>> {
+  ) => Promise<{ eventId: string; data: T }>,
+): Promise<RosterActionResult<T>> {
   try {
     const session = await getServerSession();
     requireAdmin(session);
-    const data = await fn(session!);
+    const { eventId, data } = await fn(session!);
     revalidatePath(`/admin/events/${eventId}`);
     revalidatePath("/admin");
     revalidatePath("/");
-    return { ok: true, ...data } as TitleActionResult<T>;
+    return { ok: true, ...data } as RosterActionResult<T>;
   } catch (error) {
     return toActionError(error);
   }
@@ -117,9 +117,9 @@ export async function createTitleAction(input: {
   name: string;
   gender: string;
 }): Promise<TitleActionResult<{ title: TitleSummary }>> {
-  return runAdminTitleAction(input.eventId, async (session) => {
+  return runAdminRosterAction(async (session) => {
     const title = await createTitle({ db: getDb(), session }, input);
-    return { title };
+    return { eventId: input.eventId, data: { title } };
   });
 }
 
@@ -129,9 +129,9 @@ export async function updateTitleAction(input: {
   name?: string;
   gender?: string;
 }): Promise<TitleActionResult<{ title: TitleSummary }>> {
-  return runAdminTitleAction(input.eventId, async (session) => {
+  return runAdminRosterAction(async (session) => {
     const title = await updateTitle({ db: getDb(), session }, input);
-    return { title };
+    return { eventId: input.eventId, data: { title } };
   });
 }
 
@@ -139,9 +139,9 @@ export async function reorderTitlesAction(input: {
   eventId: string;
   orderedIds: string[];
 }): Promise<TitleActionResult<{ titles: TitleSummary[] }>> {
-  return runAdminTitleAction(input.eventId, async (session) => {
+  return runAdminRosterAction(async (session) => {
     const titles = await reorderTitles({ db: getDb(), session }, input);
-    return { titles };
+    return { eventId: input.eventId, data: { titles } };
   });
 }
 
@@ -149,17 +149,16 @@ export async function deleteTitleAction(input: {
   eventId: string;
   id: string;
 }): Promise<TitleActionResult<{ deletedId: string }>> {
-  return runAdminTitleAction(input.eventId, async (session) => {
-    return deleteTitle({ db: getDb(), session }, input);
+  return runAdminRosterAction(async (session) => {
+    const result = await deleteTitle({ db: getDb(), session }, input);
+    return { eventId: input.eventId, data: result };
   });
 }
 
 export async function createCandidateAction(
   formData: FormData,
 ): Promise<CandidateActionResult<{ candidate: SerializedCandidate }>> {
-  try {
-    const session = await getServerSession();
-    requireAdmin(session);
+  return runAdminRosterAction(async (session) => {
     const eventId = readFormText(formData, "eventId");
     const name = readFormText(formData, "name");
     const rollNo = readFormText(formData, "rollNo");
@@ -167,24 +166,17 @@ export async function createCandidateAction(
     const photo = await readFormPhoto(formData, "photo", true);
 
     const candidate = await createCandidate(
-      { db: getDb(), storage: getObjectStorage(), session: session! },
+      { db: getDb(), storage: getObjectStorage(), session },
       { eventId, name, rollNo, gender, photo: photo! },
     );
-    revalidatePath(`/admin/events/${eventId}`);
-    revalidatePath("/admin");
-    revalidatePath("/");
-    return { ok: true, candidate: serializeCandidate(candidate) };
-  } catch (error) {
-    return toActionError(error);
-  }
+    return { eventId, data: { candidate: serializeCandidate(candidate) } };
+  });
 }
 
 export async function updateCandidateAction(
   formData: FormData,
 ): Promise<CandidateActionResult<{ candidate: SerializedCandidate }>> {
-  try {
-    const session = await getServerSession();
-    requireAdmin(session);
+  return runAdminRosterAction(async (session) => {
     const eventId = readFormText(formData, "eventId");
     const id = readFormText(formData, "id");
     const name = formData.has("name")
@@ -199,34 +191,22 @@ export async function updateCandidateAction(
     const photo = await readFormPhoto(formData, "photo", false);
 
     const candidate = await updateCandidate(
-      { db: getDb(), storage: getObjectStorage(), session: session! },
+      { db: getDb(), storage: getObjectStorage(), session },
       { eventId, id, name, rollNo, gender, photo },
     );
-    revalidatePath(`/admin/events/${eventId}`);
-    revalidatePath("/admin");
-    revalidatePath("/");
-    return { ok: true, candidate: serializeCandidate(candidate) };
-  } catch (error) {
-    return toActionError(error);
-  }
+    return { eventId, data: { candidate: serializeCandidate(candidate) } };
+  });
 }
 
 export async function deleteCandidateAction(input: {
   eventId: string;
   id: string;
 }): Promise<CandidateActionResult<{ deletedId: string }>> {
-  try {
-    const session = await getServerSession();
-    requireAdmin(session);
+  return runAdminRosterAction(async (session) => {
     const result = await deleteCandidate(
-      { db: getDb(), storage: getObjectStorage(), session: session! },
+      { db: getDb(), storage: getObjectStorage(), session },
       input,
     );
-    revalidatePath(`/admin/events/${input.eventId}`);
-    revalidatePath("/admin");
-    revalidatePath("/");
-    return { ok: true, ...result };
-  } catch (error) {
-    return toActionError(error);
-  }
+    return { eventId: input.eventId, data: result };
+  });
 }

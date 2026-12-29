@@ -6,6 +6,7 @@ import { EventStatusBadge } from "@/components/event-status-badge";
 import { getDb } from "@/db";
 import { isAdminSession } from "@/lib/auth/admin-guard";
 import { getServerSession } from "@/lib/auth/session";
+import { serializeCandidate } from "@/lib/candidates/serialize";
 import { listCandidates } from "@/lib/candidates/service";
 import { EventError, getEventById } from "@/lib/events/service";
 import { listTitles } from "@/lib/titles/service";
@@ -60,11 +61,7 @@ async function EventDetailContent({
     listCandidates({ db, session }, { eventId: event.id }),
   ]);
 
-  const serializedCandidates = eventCandidates.map((candidate) => ({
-    ...candidate,
-    createdAt: candidate.createdAt.toISOString(),
-    updatedAt: candidate.updatedAt.toISOString(),
-  }));
+  const serializedCandidates = eventCandidates.map(serializeCandidate);
 
   return (
     <div className="flex flex-1 flex-col">

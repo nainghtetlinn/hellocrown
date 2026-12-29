@@ -2,7 +2,7 @@ import { count, desc, eq, sql } from "drizzle-orm";
 import type { Database } from "@/db";
 import { candidates, type EventRow, events, titles } from "@/db/schema";
 import { requireAdmin, type SessionInfo } from "@/lib/auth/admin-guard";
-import { deleteStorageObjectsBestEffort } from "@/lib/storage/neon-s3";
+import { deleteStorageObjectsBestEffort } from "@/lib/storage/cleanup";
 import type { ObjectStorage } from "@/lib/storage/types";
 import { type Gender, isValidGender } from "@/lib/titles/constants";
 import {

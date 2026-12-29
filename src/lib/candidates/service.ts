@@ -9,7 +9,7 @@ import {
 } from "@/db/schema";
 import { requireAdmin, type SessionInfo } from "@/lib/auth/admin-guard";
 import { isRosterLocked } from "@/lib/events/state-machine";
-import { deleteStorageObjectsBestEffort } from "@/lib/storage/neon-s3";
+import { deleteStorageObjectsBestEffort } from "@/lib/storage/cleanup";
 import type { ObjectStorage, StoredObject } from "@/lib/storage/types";
 import { type Gender, isValidGender } from "@/lib/titles/constants";
 import {
@@ -268,8 +268,9 @@ export async function createCandidate(
 
   try {
     return await deps.db.transaction(async (tx) => {
+      const lockNow = deps.now ?? new Date();
       const event = await lockAndLoadEvent(tx, input.eventId);
-      assertEventUnlocked(event, now);
+      assertEventUnlocked(event, lockNow);
 
       const [created] = await tx
         .insert(candidates)
@@ -280,8 +281,8 @@ export async function createCandidate(
           gender,
           photoKey: uploaded.key,
           photoUrl: uploaded.url,
-          createdAt: now,
-          updatedAt: now,
+          createdAt: lockNow,
+          updatedAt: lockNow,
         })
         .returning();
 
@@ -369,8 +370,9 @@ export async function updateCandidate(
 
   try {
     updatedResult = await deps.db.transaction(async (tx) => {
+      const lockNow = deps.now ?? new Date();
       const event = await lockAndLoadEvent(tx, input.eventId);
-      assertEventUnlocked(event, now);
+      assertEventUnlocked(event, lockNow);
 
       const [existing] = await tx
         .select()
@@ -397,7 +399,7 @@ export async function updateCandidate(
           gender: nextGender ?? existing.gender,
           photoKey: uploaded ? uploaded.key : existing.photoKey,
           photoUrl: uploaded ? uploaded.url : existing.photoUrl,
-          updatedAt: now,
+          updatedAt: lockNow,
         })
         .where(
           and(

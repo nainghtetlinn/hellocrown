@@ -100,18 +100,15 @@ export class CandidatePhotoValidationError extends Error {
   }
 }
 
-export function validateCandidatePhoto(
-  input: CandidatePhotoInput | null | undefined,
-): ValidatedCandidatePhoto {
-  if (!input || !(input.body instanceof Uint8Array)) {
-    throw new CandidatePhotoValidationError("Candidate photo is required");
-  }
-
-  if (input.body.byteLength === 0) {
+export function validateCandidatePhotoMetadata(input: {
+  size: number;
+  contentType: string;
+}): { contentType: CandidatePhotoMimeType; extension: "jpg" | "png" | "webp" } {
+  if (input.size === 0) {
     throw new CandidatePhotoValidationError("Candidate photo is empty");
   }
 
-  if (input.body.byteLength > MAX_CANDIDATE_PHOTO_BYTES) {
+  if (input.size > MAX_CANDIDATE_PHOTO_BYTES) {
     throw new CandidatePhotoValidationError(
       "Candidate photo must be 5 MB or smaller",
     );
@@ -126,7 +123,25 @@ export function validateCandidatePhoto(
     );
   }
 
-  if (!matchesSignature(input.body, normalizedMime)) {
+  return {
+    contentType: normalizedMime,
+    extension: MIME_TO_EXTENSION[normalizedMime],
+  };
+}
+
+export function validateCandidatePhoto(
+  input: CandidatePhotoInput | null | undefined,
+): ValidatedCandidatePhoto {
+  if (!input || !(input.body instanceof Uint8Array)) {
+    throw new CandidatePhotoValidationError("Candidate photo is required");
+  }
+
+  const { contentType, extension } = validateCandidatePhotoMetadata({
+    size: input.body.byteLength,
+    contentType: input.contentType,
+  });
+
+  if (!matchesSignature(input.body, contentType)) {
     throw new CandidatePhotoValidationError(
       "Candidate photo content does not match the declared JPEG, PNG, or WebP format",
     );
@@ -134,7 +149,7 @@ export function validateCandidatePhoto(
 
   return {
     body: input.body,
-    contentType: normalizedMime,
-    extension: MIME_TO_EXTENSION[normalizedMime],
+    contentType,
+    extension,
   };
 }
