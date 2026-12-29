@@ -1,0 +1,314 @@
+import { desc, eq } from "drizzle-orm";
+import type { Database } from "@/db";
+import { type EventRow, events } from "@/db/schema";
+import { requireAdmin, type SessionInfo } from "@/lib/auth/admin-guard";
+import {
+  type EventManualState,
+  type EventStatus,
+  isRosterLocked,
+  resolveEventStatus,
+} from "./state-machine";
+
+const UUID_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export type EventDeps = {
+  db: Database;
+  session: SessionInfo;
+  now?: Date;
+};
+
+export type PublicEventDeps = {
+  db: Database;
+  now?: Date;
+};
+
+export type AdminEventSummary = {
+  id: string;
+  name: string;
+  isFeatured: boolean;
+  startsAt: Date | null;
+  endsAt: Date | null;
+  manualState: EventManualState;
+  hasOpenedVoting: boolean;
+  status: EventStatus;
+  isRosterLocked: boolean;
+  candidateCount: number;
+  ballotCount: number;
+  createdAt: Date;
+  updatedAt: Date;
+};
+
+export type FeaturedEventSummary = {
+  id: string;
+  name: string;
+  startsAt: Date | null;
+  endsAt: Date | null;
+  status: EventStatus;
+  serverNow: Date;
+};
+
+export class EventError extends Error {
+  readonly code: "VALIDATION_ERROR" | "NOT_FOUND";
+  readonly status: 400 | 404;
+
+  constructor(code: "VALIDATION_ERROR" | "NOT_FOUND", message: string) {
+    super(message);
+    this.name = "EventError";
+    this.code = code;
+    this.status = code === "NOT_FOUND" ? 404 : 400;
+  }
+}
+
+export function toEventErrorResponse(error: unknown): Response | null {
+  if (error instanceof EventError) {
+    return Response.json(
+      { error: error.message, code: error.code },
+      { status: error.status },
+    );
+  }
+  return null;
+}
+
+function normalizeName(name: string): string {
+  const trimmed = name.trim();
+  if (trimmed.length === 0) {
+    throw new EventError("VALIDATION_ERROR", "Event name is required");
+  }
+  return trimmed;
+}
+
+function assertValidDate(value: Date | null, fieldLabel: string): Date | null {
+  if (value === null) return null;
+  if (!(value instanceof Date) || Number.isNaN(value.getTime())) {
+    throw new EventError(
+      "VALIDATION_ERROR",
+      `${fieldLabel} must be a valid date`,
+    );
+  }
+  return value;
+}
+
+function assertValidWindow(startsAt: Date | null, endsAt: Date | null): void {
+  if (startsAt !== null && endsAt !== null && endsAt <= startsAt) {
+    throw new EventError(
+      "VALIDATION_ERROR",
+      "End time must be after start time",
+    );
+  }
+}
+
+function assertValidEventId(id: string): void {
+  if (!UUID_RE.test(id)) {
+    throw new EventError("NOT_FOUND", "Event not found");
+  }
+}
+
+export function toAdminEventSummary(
+  row: EventRow,
+  now: Date,
+  counts: { candidateCount?: number; ballotCount?: number } = {},
+): AdminEventSummary {
+  const candidateCount = counts.candidateCount ?? 0;
+  const ballotCount = counts.ballotCount ?? 0;
+  const windowInput = {
+    startsAt: row.startsAt,
+    endsAt: row.endsAt,
+    manualState: row.manualState,
+    hasOpenedVoting: row.hasOpenedVoting,
+    ballotCount,
+  };
+
+  return {
+    id: row.id,
+    name: row.name,
+    isFeatured: row.isFeatured,
+    startsAt: row.startsAt,
+    endsAt: row.endsAt,
+    manualState: row.manualState,
+    hasOpenedVoting: row.hasOpenedVoting,
+    status: resolveEventStatus(windowInput, now),
+    isRosterLocked: isRosterLocked(windowInput, now),
+    candidateCount,
+    ballotCount,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+  };
+}
+
+export async function listEvents(
+  deps: EventDeps,
+): Promise<AdminEventSummary[]> {
+  requireAdmin(deps.session);
+  const now = deps.now ?? new Date();
+  const rows = await deps.db
+    .select()
+    .from(events)
+    .orderBy(desc(events.isFeatured), desc(events.createdAt), desc(events.id));
+
+  return rows.map((row) => toAdminEventSummary(row, now));
+}
+
+export async function createEvent(
+  deps: EventDeps,
+  input: { name: string; startsAt?: Date | null; endsAt?: Date | null },
+): Promise<AdminEventSummary> {
+  requireAdmin(deps.session);
+  const now = deps.now ?? new Date();
+
+  const name = normalizeName(input.name);
+  const startsAt = assertValidDate(input.startsAt ?? null, "Start time");
+  const endsAt = assertValidDate(input.endsAt ?? null, "End time");
+  assertValidWindow(startsAt, endsAt);
+
+  const [created] = await deps.db
+    .insert(events)
+    .values({
+      name,
+      startsAt,
+      endsAt,
+      createdAt: now,
+      updatedAt: now,
+    })
+    .returning();
+
+  return toAdminEventSummary(created, now);
+}
+
+export async function updateEvent(
+  deps: EventDeps,
+  input: {
+    id: string;
+    name?: string;
+    startsAt?: Date | null;
+    endsAt?: Date | null;
+  },
+): Promise<AdminEventSummary> {
+  requireAdmin(deps.session);
+  const now = deps.now ?? new Date();
+  assertValidEventId(input.id);
+
+  const [existing] = await deps.db
+    .select()
+    .from(events)
+    .where(eq(events.id, input.id))
+    .limit(1);
+
+  if (!existing) {
+    throw new EventError("NOT_FOUND", "Event not found");
+  }
+
+  const nextName =
+    input.name !== undefined ? normalizeName(input.name) : existing.name;
+  const nextStartsAt =
+    input.startsAt !== undefined
+      ? assertValidDate(input.startsAt, "Start time")
+      : existing.startsAt;
+  const nextEndsAt =
+    input.endsAt !== undefined
+      ? assertValidDate(input.endsAt, "End time")
+      : existing.endsAt;
+
+  assertValidWindow(nextStartsAt, nextEndsAt);
+
+  const [updated] = await deps.db
+    .update(events)
+    .set({
+      name: nextName,
+      startsAt: nextStartsAt,
+      endsAt: nextEndsAt,
+      updatedAt: now,
+    })
+    .where(eq(events.id, input.id))
+    .returning();
+
+  return toAdminEventSummary(updated, now);
+}
+
+export async function setFeaturedEvent(
+  deps: EventDeps,
+  input: { eventId: string | null },
+): Promise<AdminEventSummary | null> {
+  requireAdmin(deps.session);
+  const now = deps.now ?? new Date();
+
+  if (input.eventId !== null) {
+    assertValidEventId(input.eventId);
+  }
+
+  const updated = await deps.db.transaction(async (tx) => {
+    await tx
+      .update(events)
+      .set({ isFeatured: false, updatedAt: now })
+      .where(eq(events.isFeatured, true));
+
+    if (input.eventId === null) {
+      return null;
+    }
+
+    const [featured] = await tx
+      .update(events)
+      .set({ isFeatured: true, updatedAt: now })
+      .where(eq(events.id, input.eventId))
+      .returning();
+
+    if (!featured) {
+      throw new EventError("NOT_FOUND", "Event not found");
+    }
+
+    return featured;
+  });
+
+  return updated ? toAdminEventSummary(updated, now) : null;
+}
+
+export async function deleteEvent(
+  deps: EventDeps,
+  input: { id: string },
+): Promise<{ deletedId: string; wasFeatured: boolean }> {
+  requireAdmin(deps.session);
+  assertValidEventId(input.id);
+
+  const [deleted] = await deps.db
+    .delete(events)
+    .where(eq(events.id, input.id))
+    .returning({ id: events.id, isFeatured: events.isFeatured });
+
+  if (!deleted) {
+    throw new EventError("NOT_FOUND", "Event not found");
+  }
+
+  return { deletedId: deleted.id, wasFeatured: deleted.isFeatured };
+}
+
+export async function getFeaturedEventSummary(
+  deps: PublicEventDeps,
+): Promise<FeaturedEventSummary | null> {
+  const now = deps.now ?? new Date();
+
+  const [row] = await deps.db
+    .select()
+    .from(events)
+    .where(eq(events.isFeatured, true))
+    .limit(1);
+
+  if (!row) {
+    return null;
+  }
+
+  return {
+    id: row.id,
+    name: row.name,
+    startsAt: row.startsAt,
+    endsAt: row.endsAt,
+    status: resolveEventStatus(
+      {
+        startsAt: row.startsAt,
+        endsAt: row.endsAt,
+        manualState: row.manualState,
+      },
+      now,
+    ),
+    serverNow: now,
+  };
+}

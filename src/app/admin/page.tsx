@@ -1,8 +1,11 @@
 import { Crown, ShieldAlert } from "lucide-react";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
+import { getDb } from "@/db";
 import { isAdminSession } from "@/lib/auth/admin-guard";
 import { getServerSession } from "@/lib/auth/session";
+import { listEvents } from "@/lib/events/service";
+import { EventsManager, type SerializedAdminEvent } from "./events-manager";
 import { SignOutButton } from "./sign-out-button";
 
 async function AdminDashboardContent() {
@@ -31,6 +34,15 @@ async function AdminDashboardContent() {
     );
   }
 
+  const events = await listEvents({ db: getDb(), session });
+  const serializedEvents: SerializedAdminEvent[] = events.map((event) => ({
+    ...event,
+    startsAt: event.startsAt ? event.startsAt.toISOString() : null,
+    endsAt: event.endsAt ? event.endsAt.toISOString() : null,
+    createdAt: event.createdAt.toISOString(),
+    updatedAt: event.updatedAt.toISOString(),
+  }));
+
   return (
     <div className="flex flex-1 flex-col">
       <header className="border-b bg-background">
@@ -58,10 +70,12 @@ async function AdminDashboardContent() {
             Admin Console
           </h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            Your organizer workspace is ready. Events management will appear
-            here.
+            Create fresher welcome events, choose the Featured Event shown on
+            the homepage, and manage their lifecycle.
           </p>
         </div>
+
+        <EventsManager initialEvents={serializedEvents} />
       </main>
     </div>
   );
