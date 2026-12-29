@@ -73,13 +73,14 @@ export async function createEventAction(input: {
   name: string;
   startsAt?: string | null;
   endsAt?: string | null;
+  titles?: Array<{ name: string; gender: string }>;
 }): Promise<ActionResult<{ eventId: string }>> {
   return runAdminEventAction(async (session) => {
     const startsAt = parseOptionalIsoDate(input.startsAt, "Start time");
     const endsAt = parseOptionalIsoDate(input.endsAt, "End time");
     const created = await createEvent(
       { db: getDb(), session },
-      { name: input.name, startsAt, endsAt },
+      { name: input.name, startsAt, endsAt, titles: input.titles },
     );
     return { eventId: created.id };
   });

@@ -1,7 +1,8 @@
 import { desc, eq, sql } from "drizzle-orm";
 import type { Database } from "@/db";
-import { type EventRow, events } from "@/db/schema";
+import { type EventRow, events, titles } from "@/db/schema";
 import { requireAdmin, type SessionInfo } from "@/lib/auth/admin-guard";
+import { type Gender, isValidGender } from "@/lib/titles/constants";
 import {
   type EventManualState,
   type EventStatus,
@@ -139,9 +140,74 @@ export async function listEvents(
   return rows.map((row) => toAdminEventSummary(row, now));
 }
 
+export async function getEventById(
+  deps: EventDeps,
+  input: { id: string },
+): Promise<AdminEventSummary> {
+  requireAdmin(deps.session);
+  const now = deps.now ?? new Date();
+  assertValidEventId(input.id);
+
+  const [row] = await deps.db
+    .select()
+    .from(events)
+    .where(eq(events.id, input.id))
+    .limit(1);
+
+  if (!row) {
+    throw new EventError("NOT_FOUND", "Event not found");
+  }
+
+  return toAdminEventSummary(row, now);
+}
+
+function normalizeInitialTitles(
+  rawTitles: Array<{ name: string; gender: string }> | undefined,
+): Array<{ name: string; gender: Gender; sortOrder: number }> {
+  if (!rawTitles || rawTitles.length === 0) return [];
+
+  const seenLower = new Set<string>();
+  const normalized: Array<{ name: string; gender: Gender; sortOrder: number }> =
+    [];
+
+  for (let index = 0; index < rawTitles.length; index += 1) {
+    const raw = rawTitles[index];
+    const trimmedName = raw.name.trim();
+    if (trimmedName.length === 0) {
+      throw new EventError("VALIDATION_ERROR", "Title name is required");
+    }
+    if (!isValidGender(raw.gender)) {
+      throw new EventError(
+        "VALIDATION_ERROR",
+        "Title gender must be either Male or Female",
+      );
+    }
+    const lowerName = trimmedName.toLowerCase();
+    if (seenLower.has(lowerName)) {
+      throw new EventError(
+        "VALIDATION_ERROR",
+        `Duplicate title name "${trimmedName}"`,
+      );
+    }
+    seenLower.add(lowerName);
+    normalized.push({
+      name: trimmedName,
+      gender: raw.gender,
+      sortOrder: index,
+    });
+  }
+
+  return normalized;
+}
+
 export async function createEvent(
   deps: EventDeps,
-  input: { name: string; startsAt?: Date | null; endsAt?: Date | null },
+  input: {
+    name: string;
+    startsAt?: Date | null;
+    endsAt?: Date | null;
+    titles?: Array<{ name: string; gender: string }>;
+  },
 ): Promise<AdminEventSummary> {
   requireAdmin(deps.session);
   const now = deps.now ?? new Date();
@@ -150,17 +216,33 @@ export async function createEvent(
   const startsAt = assertValidDate(input.startsAt ?? null, "Start time");
   const endsAt = assertValidDate(input.endsAt ?? null, "End time");
   assertValidWindow(startsAt, endsAt);
+  const initialTitles = normalizeInitialTitles(input.titles);
 
-  const [created] = await deps.db
-    .insert(events)
-    .values({
-      name,
-      startsAt,
-      endsAt,
-      createdAt: now,
-      updatedAt: now,
-    })
-    .returning();
+  const created = await deps.db.transaction(async (tx) => {
+    const [eventRow] = await tx
+      .insert(events)
+      .values({
+        name,
+        startsAt,
+        endsAt,
+        createdAt: now,
+        updatedAt: now,
+      })
+      .returning();
+
+    if (initialTitles.length > 0) {
+      await tx.insert(titles).values(
+        initialTitles.map((title) => ({
+          eventId: eventRow.id,
+          name: title.name,
+          gender: title.gender,
+          sortOrder: title.sortOrder,
+        })),
+      );
+    }
+
+    return eventRow;
+  });
 
   return toAdminEventSummary(created, now);
 }

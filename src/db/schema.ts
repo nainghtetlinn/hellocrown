@@ -1,6 +1,8 @@
 import { sql } from "drizzle-orm";
 import {
   boolean,
+  index,
+  integer,
   pgEnum,
   pgTable,
   text,
@@ -13,6 +15,8 @@ export const eventManualStateEnum = pgEnum("event_manual_state", [
   "open",
   "closed",
 ]);
+
+export const genderEnum = pgEnum("gender", ["male", "female"]);
 
 export const events = pgTable(
   "events",
@@ -38,5 +42,27 @@ export const events = pgTable(
   ],
 );
 
+export const titles = pgTable(
+  "titles",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    eventId: uuid("event_id")
+      .notNull()
+      .references(() => events.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    gender: genderEnum("gender").notNull(),
+    sortOrder: integer("sort_order").notNull().default(0),
+  },
+  (table) => [
+    uniqueIndex("titles_event_lower_name_idx").on(
+      table.eventId,
+      sql`lower(${table.name})`,
+    ),
+    index("titles_event_sort_order_idx").on(table.eventId, table.sortOrder),
+  ],
+);
+
 export type EventRow = typeof events.$inferSelect;
 export type NewEventRow = typeof events.$inferInsert;
+export type TitleRow = typeof titles.$inferSelect;
+export type NewTitleRow = typeof titles.$inferInsert;

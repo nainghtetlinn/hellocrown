@@ -1,0 +1,129 @@
+import { ArrowLeft, Crown, ShieldAlert, Star } from "lucide-react";
+import Link from "next/link";
+import { notFound, redirect } from "next/navigation";
+import { Suspense } from "react";
+import { EventStatusBadge } from "@/components/event-status-badge";
+import { getDb } from "@/db";
+import { isAdminSession } from "@/lib/auth/admin-guard";
+import { getServerSession } from "@/lib/auth/session";
+import { EventError, getEventById } from "@/lib/events/service";
+import { listTitles } from "@/lib/titles/service";
+import { SignOutButton } from "../../sign-out-button";
+import { TitlesManager } from "./titles-manager";
+
+async function EventDetailContent({
+  params,
+}: {
+  params: Promise<{ id: string }>;
+}) {
+  const session = await getServerSession();
+  if (!session?.user) {
+    redirect("/admin/login");
+  }
+
+  if (!isAdminSession(session)) {
+    return (
+      <main className="flex flex-1 flex-col items-center justify-center px-6 py-16 text-center">
+        <div className="flex max-w-md flex-col items-center gap-4 rounded-2xl border bg-card p-8 text-card-foreground shadow-sm">
+          <div className="flex size-12 items-center justify-center rounded-2xl bg-destructive/10 text-destructive">
+            <ShieldAlert className="size-6" aria-hidden="true" />
+          </div>
+          <h1 className="text-xl font-semibold tracking-tight">
+            Admin access required
+          </h1>
+          <p className="text-sm text-muted-foreground">
+            Signed in as {session.user.email}, which does not have administrator
+            permissions.
+          </p>
+          <SignOutButton />
+        </div>
+      </main>
+    );
+  }
+
+  const { id } = await params;
+  const db = getDb();
+  let event: Awaited<ReturnType<typeof getEventById>>;
+  try {
+    event = await getEventById({ db, session }, { id });
+  } catch (error) {
+    if (error instanceof EventError && error.code === "NOT_FOUND") {
+      notFound();
+    }
+    throw error;
+  }
+
+  const eventTitles = await listTitles({ db, session }, { eventId: event.id });
+
+  return (
+    <div className="flex flex-1 flex-col">
+      <header className="border-b bg-background">
+        <div className="mx-auto flex h-16 max-w-5xl items-center justify-between px-6">
+          <div className="flex items-center gap-2.5">
+            <div className="flex size-8 items-center justify-center rounded-lg bg-primary/10 text-primary">
+              <Crown className="size-4" aria-hidden="true" />
+            </div>
+            <Link href="/admin" className="font-semibold tracking-tight">
+              HelloCrown Admin
+            </Link>
+          </div>
+          <div className="flex items-center gap-4">
+            <span className="hidden text-sm text-muted-foreground sm:inline">
+              {session.user.email}
+            </span>
+            <SignOutButton />
+          </div>
+        </div>
+      </header>
+
+      <main className="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-6 px-6 py-10">
+        <div className="flex flex-col gap-3">
+          <Link
+            href="/admin"
+            className="inline-flex w-fit items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"
+          >
+            <ArrowLeft className="size-4" aria-hidden="true" />
+            Back to Events
+          </Link>
+
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h1 className="text-2xl font-semibold tracking-tight">
+              {event.name}
+            </h1>
+            <EventStatusBadge status={event.status} />
+            {event.isFeatured ? (
+              <span className="inline-flex items-center gap-1 rounded-full border border-primary/30 bg-primary/10 px-2.5 py-0.5 text-xs font-medium text-primary">
+                <Star className="size-3 fill-current" aria-hidden="true" />
+                Featured Event
+              </span>
+            ) : null}
+          </div>
+        </div>
+
+        <TitlesManager
+          eventId={event.id}
+          initialTitles={eventTitles}
+          isRosterLocked={event.isRosterLocked}
+        />
+      </main>
+    </div>
+  );
+}
+
+export default function AdminEventDetailPage({
+  params,
+}: {
+  params: Promise<{ id: string }>;
+}) {
+  return (
+    <Suspense
+      fallback={
+        <main className="flex flex-1 items-center justify-center px-6 py-16">
+          <p className="text-sm text-muted-foreground">Loading…</p>
+        </main>
+      }
+    >
+      <EventDetailContent params={params} />
+    </Suspense>
+  );
+}

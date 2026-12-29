@@ -5,6 +5,7 @@ import {
   createEvent,
   deleteEvent,
   EventError,
+  getEventById,
   getFeaturedEventSummary,
   listEvents,
   setFeaturedEvent,
@@ -48,6 +49,7 @@ describe("events service", () => {
 
       for (const call of [
         () => listEvents(deps),
+        () => getEventById(deps, { id: fakeId }),
         () => createEvent(deps, { name: "2026 Fresher Welcome" }),
         () => updateEvent(deps, { id: fakeId, name: "Renamed" }),
         () => setFeaturedEvent(deps, { eventId: fakeId }),

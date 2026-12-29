@@ -5,16 +5,24 @@ import {
   Check,
   Pencil,
   Plus,
+  Settings2,
   Star,
   Trash2,
   X,
 } from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import { EventStatusBadge } from "@/components/event-status-badge";
-import { Button } from "@/components/ui/button";
+import { GenderBadge } from "@/components/gender-badge";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { AdminEventSummary } from "@/lib/events/service";
+import {
+  type Gender,
+  PRESET_TITLES,
+  type TitleDraft,
+} from "@/lib/titles/constants";
 import {
   type ActionResult,
   createEventAction,
@@ -153,6 +161,11 @@ export function EventsManager({
   const [newName, setNewName] = useState("");
   const [newStartsAt, setNewStartsAt] = useState("");
   const [newEndsAt, setNewEndsAt] = useState("");
+  const [selectedPresetNames, setSelectedPresetNames] = useState<string[]>([]);
+  const [customTitles, setCustomTitles] = useState<TitleDraft[]>([]);
+  const [customTitleName, setCustomTitleName] = useState("");
+  const [customTitleGender, setCustomTitleGender] = useState<Gender>("male");
+  const [customTitleError, setCustomTitleError] = useState<string | null>(null);
   const [createError, setCreateError] = useState<string | null>(null);
   const [isCreating, setIsCreating] = useState(false);
 
@@ -193,9 +206,48 @@ export function EventsManager({
     }
   }
 
+  function togglePresetTitle(presetName: string) {
+    setCustomTitleError(null);
+    setSelectedPresetNames((current) =>
+      current.includes(presetName)
+        ? current.filter((name) => name !== presetName)
+        : [...current, presetName],
+    );
+  }
+
+  function handleAddCustomTitle() {
+    setCustomTitleError(null);
+    const trimmed = customTitleName.trim();
+    if (!trimmed) {
+      setCustomTitleError("Enter a title name.");
+      return;
+    }
+
+    const lower = trimmed.toLowerCase();
+    const taken = new Set([
+      ...selectedPresetNames.map((n) => n.toLowerCase()),
+      ...customTitles.map((t) => t.name.toLowerCase()),
+    ]);
+    if (taken.has(lower)) {
+      setCustomTitleError(`"${trimmed}" is already included for this event.`);
+      return;
+    }
+
+    setCustomTitles((current) => [
+      ...current,
+      { name: trimmed, gender: customTitleGender },
+    ]);
+    setCustomTitleName("");
+  }
+
+  function handleRemoveCustomTitle(name: string) {
+    setCustomTitles((current) => current.filter((t) => t.name !== name));
+  }
+
   async function handleCreate(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setCreateError(null);
+    setCustomTitleError(null);
 
     const trimmedName = newName.trim();
     if (!trimmedName) {
@@ -219,12 +271,20 @@ export function EventsManager({
       return;
     }
 
+    const initialTitles: TitleDraft[] = [
+      ...PRESET_TITLES.filter((preset) =>
+        selectedPresetNames.includes(preset.name),
+      ),
+      ...customTitles,
+    ];
+
     setIsCreating(true);
     try {
       const result = await createEventAction({
         name: trimmedName,
         startsAt: startsIso,
         endsAt: endsIso,
+        titles: initialTitles,
       });
 
       if (!result.ok) {
@@ -235,6 +295,9 @@ export function EventsManager({
       setNewName("");
       setNewStartsAt("");
       setNewEndsAt("");
+      setSelectedPresetNames([]);
+      setCustomTitles([]);
+      setCustomTitleName("");
       router.refresh();
     } catch {
       setCreateError("Network error. Please try again.");
@@ -307,9 +370,9 @@ export function EventsManager({
           Add a fresher welcome event with an optional voting window.
         </p>
 
-        <form onSubmit={handleCreate} className="mt-5 flex flex-col gap-4">
-          <div className="grid gap-4 sm:grid-cols-3">
-            <div className="flex flex-col gap-1.5 sm:col-span-3">
+        <form onSubmit={handleCreate} className="mt-5 flex flex-col gap-5">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="flex flex-col gap-1.5 sm:col-span-2">
               <label htmlFor="event-name" className="text-sm font-medium">
                 Event name
               </label>
@@ -351,24 +414,129 @@ export function EventsManager({
                 disabled={isCreating}
               />
             </div>
-
-            <div className="flex items-end">
-              <Button
-                type="submit"
-                disabled={isCreating}
-                className="w-full sm:w-auto"
-              >
-                <Plus aria-hidden="true" />
-                {isCreating ? "Creating…" : "Create Event"}
-              </Button>
-            </div>
           </div>
 
-          {createError ? (
-            <p role="alert" className="text-sm text-destructive">
-              {createError}
-            </p>
-          ) : null}
+          <fieldset
+            disabled={isCreating}
+            className="flex flex-col gap-4 rounded-xl border bg-muted/30 p-4"
+          >
+            <legend className="px-1 text-sm font-medium">
+              Titles <span className="text-muted-foreground">(opt.)</span>
+            </legend>
+
+            <div className="flex flex-wrap gap-2">
+              {PRESET_TITLES.map((preset) => {
+                const isSelected = selectedPresetNames.includes(preset.name);
+                return (
+                  <label
+                    key={preset.name}
+                    className={`inline-flex cursor-pointer items-center gap-2 rounded-full border px-3 py-1.5 text-sm transition-colors ${
+                      isSelected
+                        ? "border-primary bg-primary/10 text-foreground"
+                        : "border-border bg-background text-muted-foreground hover:text-foreground"
+                    }`}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={isSelected}
+                      onChange={() => togglePresetTitle(preset.name)}
+                      className="size-3.5 accent-primary"
+                    />
+                    <span>{preset.name}</span>
+                    <GenderBadge gender={preset.gender} />
+                  </label>
+                );
+              })}
+            </div>
+
+            <div className="flex flex-col gap-2 border-t pt-3">
+              <p className="text-xs font-medium text-muted-foreground">
+                Add a custom Title (strictly Male or Female)
+              </p>
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                <Input
+                  aria-label="Custom title name"
+                  placeholder="e.g., Best Smile"
+                  value={customTitleName}
+                  onChange={(e) => setCustomTitleName(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      handleAddCustomTitle();
+                    }
+                  }}
+                  className="sm:max-w-xs"
+                />
+                <select
+                  aria-label="Custom title gender"
+                  value={customTitleGender}
+                  onChange={(e) =>
+                    setCustomTitleGender(e.target.value as Gender)
+                  }
+                  className="h-9 rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  <option value="male">Male</option>
+                  <option value="female">Female</option>
+                </select>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={handleAddCustomTitle}
+                >
+                  <Plus aria-hidden="true" />
+                  Add custom
+                </Button>
+              </div>
+              {customTitleError ? (
+                <p role="alert" className="text-xs text-destructive">
+                  {customTitleError}
+                </p>
+              ) : null}
+
+              {customTitles.length > 0 ? (
+                <ul className="mt-1 flex flex-wrap gap-2">
+                  {customTitles.map((title) => (
+                    <li
+                      key={title.name}
+                      className="inline-flex items-center gap-1.5 rounded-full border bg-background px-3 py-1 text-sm"
+                    >
+                      <span>{title.name}</span>
+                      <GenderBadge gender={title.gender} />
+                      <button
+                        type="button"
+                        aria-label={`Remove ${title.name}`}
+                        onClick={() => handleRemoveCustomTitle(title.name)}
+                        className="ml-0.5 rounded-full p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"
+                      >
+                        <X className="size-3.5" aria-hidden="true" />
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+            </div>
+          </fieldset>
+
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            {createError ? (
+              <p role="alert" className="text-sm text-destructive">
+                {createError}
+              </p>
+            ) : (
+              <span className="text-xs text-muted-foreground">
+                {selectedPresetNames.length + customTitles.length}{" "}
+                {selectedPresetNames.length + customTitles.length === 1
+                  ? "title"
+                  : "titles"}{" "}
+                selected
+              </span>
+            )}
+            <Button type="submit" disabled={isCreating}>
+              <Plus aria-hidden="true" />
+              {isCreating ? "Creating…" : "Create Event"}
+            </Button>
+          </div>
         </form>
       </section>
 
@@ -434,7 +602,12 @@ export function EventsManager({
                     ) : (
                       <div className="flex flex-wrap items-center gap-2">
                         <h3 className="text-base font-semibold tracking-tight">
-                          {event.name}
+                          <Link
+                            href={`/admin/events/${event.id}`}
+                            className="hover:underline"
+                          >
+                            {event.name}
+                          </Link>
                         </h3>
                         <EventStatusBadge status={event.status} />
                         {event.isFeatured ? (
@@ -482,6 +655,17 @@ export function EventsManager({
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2">
+                    <Link
+                      href={`/admin/events/${event.id}`}
+                      className={buttonVariants({
+                        variant: "outline",
+                        size: "sm",
+                      })}
+                    >
+                      <Settings2 aria-hidden="true" />
+                      Manage Titles
+                    </Link>
+
                     <Button
                       type="button"
                       variant={event.isFeatured ? "secondary" : "outline"}
