@@ -103,6 +103,48 @@
       "skillPath": "skills/misc/migrate-to-shoehorn/SKILL.md",
       "computedHash": "6397731ced114f3657aa88b55ed13d1344a56d77ca449c568e3200c21740fa99"
     },
+    "neon": {
+      "source": "neondatabase/agent-skills",
+      "sourceType": "github",
+      "skillPath": "skills/neon/SKILL.md",
+      "computedHash": "39e4d5dfe7d964ae3a8e90c4bceefa0295a1b150dda76c64bf9b2eb702de77ee"
+    },
+    "neon-ai-gateway": {
+      "source": "neondatabase/agent-skills",
+      "sourceType": "github",
+      "skillPath": "skills/neon-ai-gateway/SKILL.md",
+      "computedHash": "3c983be3f62b89b2bc00e80b33c625d3a7e10ae798cc2d305cef24e2ca63684a"
+    },
+    "neon-auth": {
+      "source": "neondatabase/agent-skills",
+      "sourceType": "github",
+      "skillPath": "skills/neon-auth/SKILL.md",
+      "computedHash": "ffc9dbc0abd22d19dc677ec581c4049deb02058bb167c131afdae95f5b3e3324"
+    },
+    "neon-functions": {
+      "source": "neondatabase/agent-skills",
+      "sourceType": "github",
+      "skillPath": "skills/neon-functions/SKILL.md",
+      "computedHash": "4a35696ed18f66c0af310d9cf648dc356b75230365b99ce450e0b419bb3f9889"
+    },
+    "neon-object-storage": {
+      "source": "neondatabase/agent-skills",
+      "sourceType": "github",
+      "skillPath": "skills/neon-object-storage/SKILL.md",
+      "computedHash": "d610bbe9c19a1f0c8ac6c36cc5aa2fff335a3f910e00ba4f736424d4a270f79b"
+    },
+    "neon-postgres": {
+      "source": "neondatabase/agent-skills",
+      "sourceType": "github",
+      "skillPath": "skills/neon-postgres/SKILL.md",
+      "computedHash": "9b42db97ce521efb9e808e4d94bad0269243f74a2ad00a080cc403ca46abc97b"
+    },
+    "neon-realtime": {
+      "source": "neondatabase/agent-skills",
+      "sourceType": "github",
+      "skillPath": "skills/neon-realtime/SKILL.md",
+      "computedHash": "bf9220217ac8213a827b8494b8ef0f3e3f0a16d710a2fb385bb6a931fcc9bf34"
+    },
     "perfect-docs": {
       "source": "mattpocock/skills",
       "sourceType": "github",
