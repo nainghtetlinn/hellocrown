@@ -10,7 +10,7 @@ If the user passes a ticket reference, fetch it (and its spec, if any) from the 
 
 Before you change behaviour, call the Skill tool with "tdd".
 
-Run typechecking regularly, single test files regularly, and the full test suite once at the end.
+Run `pnpm typecheck` before database integration tests, run single test files regularly, and run the full test suite once at the end.
 
 Once done, commit your work to the current branch.
 
