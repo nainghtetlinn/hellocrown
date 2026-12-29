@@ -282,7 +282,7 @@ describe("submitBallot", () => {
     ).rejects.toMatchObject({ code: "VOTING_CLOSED", status: 409 });
   });
 
-  it("rejects repeat submission when the browser voted cookie is present", async () => {
+  it("rejects repeat Ballot when the browser voted cookie is present", async () => {
     const { event, king, mrPopular, queen, bob, alice } = await seedOpenEvent();
 
     await expect(
@@ -389,6 +389,37 @@ describe("submitBallot", () => {
         },
       ),
     ).rejects.toMatchObject({ code: "INVALID_CHOICE", status: 400 });
+
+    // Case-variant duplicate titleId
+    await expect(
+      submitBallot(
+        { db: ctx.db, now: FIXED_NOW, clientIp: "203.0.113.50" },
+        {
+          eventId: event.id,
+          choices: [
+            { titleId: king.id.toUpperCase(), candidateId: bob.id },
+            { titleId: king.id.toLowerCase(), candidateId: bob.id },
+            { titleId: mrPopular.id, candidateId: bob.id },
+            { titleId: queen.id, candidateId: alice!.id },
+          ],
+        },
+      ),
+    ).rejects.toMatchObject({ code: "DUPLICATE_TITLE", status: 400 });
+
+    // Open event with zero votable Titles
+    const emptyOpenEvent = await createEvent(adminDeps(), {
+      name: "No Candidates Yet",
+    });
+    await toggleEventVoting(adminDeps(), {
+      id: emptyOpenEvent.id,
+      manualState: "open",
+    });
+    await expect(
+      submitBallot(
+        { db: ctx.db, now: FIXED_NOW, clientIp: "203.0.113.50" },
+        { eventId: emptyOpenEvent.id, choices: [] },
+      ),
+    ).rejects.toMatchObject({ code: "VALIDATION_ERROR", status: 400 });
 
     // Invalid UUIDs
     await expect(

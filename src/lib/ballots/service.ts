@@ -4,6 +4,7 @@ import { ballots, candidates, events, titleChoices, titles } from "@/db/schema";
 import { resolveEventStatus } from "@/lib/events/state-machine";
 import type { Gender } from "@/lib/titles/constants";
 import { buildVotedCookie, type VotedCookie } from "./cookie";
+import { UNKNOWN_CLIENT_IP } from "./ip";
 
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -65,13 +66,18 @@ export class BallotError extends Error {
 
 function normalizeVoterIp(rawIp: string): string {
   const trimmed = rawIp.trim();
-  return trimmed.length > 0 ? trimmed : "unknown";
+  return trimmed.length > 0 ? trimmed : UNKNOWN_CLIENT_IP;
 }
 
-function assertValidUuid(id: unknown, code: BallotErrorCode, message: string) {
+function normalizeUuid(
+  id: unknown,
+  code: BallotErrorCode,
+  message: string,
+): string {
   if (typeof id !== "string" || !UUID_RE.test(id)) {
     throw new BallotError(code, message);
   }
+  return id.toLowerCase();
 }
 
 export async function submitBallot(
@@ -85,7 +91,7 @@ export async function submitBallot(
     );
   }
 
-  assertValidUuid(input.eventId, "NOT_FOUND", "Event not found");
+  const eventId = normalizeUuid(input.eventId, "NOT_FOUND", "Event not found");
 
   if (!Array.isArray(input.choices)) {
     throw new BallotError(
@@ -100,27 +106,24 @@ export async function submitBallot(
     if (!choice || typeof choice !== "object") {
       throw new BallotError("INVALID_CHOICE", "Invalid title choice.");
     }
-    assertValidUuid(
+    const titleId = normalizeUuid(
       choice.titleId,
       "INVALID_CHOICE",
       "Invalid title selection.",
     );
-    assertValidUuid(
+    const candidateId = normalizeUuid(
       choice.candidateId,
       "INVALID_CHOICE",
       "Invalid candidate selection.",
     );
-    if (seenTitleIds.has(choice.titleId)) {
+    if (seenTitleIds.has(titleId)) {
       throw new BallotError(
         "DUPLICATE_TITLE",
         "Each title can only have one selected candidate.",
       );
     }
-    seenTitleIds.add(choice.titleId);
-    normalizedChoices.push({
-      titleId: choice.titleId,
-      candidateId: choice.candidateId,
-    });
+    seenTitleIds.add(titleId);
+    normalizedChoices.push({ titleId, candidateId });
   }
 
   const voterIp = normalizeVoterIp(deps.clientIp);
@@ -130,7 +133,7 @@ export async function submitBallot(
     const [event] = await tx
       .select()
       .from(events)
-      .where(eq(events.id, input.eventId))
+      .where(eq(events.id, eventId))
       .for("update")
       .limit(1);
 

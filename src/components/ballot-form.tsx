@@ -77,13 +77,9 @@ export function BallotForm({
     startTransition(async () => {
       const result = await submitBallotAction({ eventId, choices });
 
-      if (result.ok) {
+      if (result.ok || result.code === "ALREADY_VOTED") {
         setSubmitted(true);
-        return;
-      }
-
-      if (result.code === "ALREADY_VOTED") {
-        setSubmitted(true);
+        router.refresh();
         return;
       }
 
@@ -95,7 +91,10 @@ export function BallotForm({
   }
 
   return (
-    <form onSubmit={handleSubmit} className="flex flex-col gap-10 pb-28">
+    <form
+      onSubmit={handleSubmit}
+      className="flex flex-col gap-10 pb-36 sm:pb-24"
+    >
       <div className="flex flex-col gap-10">
         {titles.map((title) => {
           const headingId = `title-heading-${title.id}`;
