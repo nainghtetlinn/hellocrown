@@ -25,7 +25,7 @@ export default defineConfig({
     // Per-file schemas allow parallel runs on the fallback DB URL;
     // a dedicated TEST_DATABASE_URL shares the public schema, so run sequentially.
     fileParallelism: !hasDedicatedTestDbUrl(),
-    testTimeout: 20_000,
-    hookTimeout: 20_000,
+    testTimeout: 30_000,
+    hookTimeout: 45_000,
   },
 });

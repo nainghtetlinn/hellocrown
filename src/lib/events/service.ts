@@ -5,15 +5,13 @@ import { requireAdmin, type SessionInfo } from "@/lib/auth/admin-guard";
 import { deleteStorageObjectsBestEffort } from "@/lib/storage/cleanup";
 import type { ObjectStorage } from "@/lib/storage/types";
 import { type Gender, isValidGender } from "@/lib/titles/constants";
+import { normalizeUuid } from "@/lib/uuid";
 import {
   type EventManualState,
   type EventStatus,
   isRosterLocked,
   resolveEventStatus,
 } from "./state-machine";
-
-const UUID_RE =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export type EventDeps = {
   db: Database;
@@ -108,7 +106,7 @@ function assertValidWindow(startsAt: Date | null, endsAt: Date | null): void {
 }
 
 function assertValidEventId(id: string): void {
-  if (!UUID_RE.test(id)) {
+  if (!normalizeUuid(id)) {
     throw new EventError("NOT_FOUND", "Event not found");
   }
 }

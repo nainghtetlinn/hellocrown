@@ -12,15 +12,13 @@ import { isRosterLocked } from "@/lib/events/state-machine";
 import { deleteStorageObjectsBestEffort } from "@/lib/storage/cleanup";
 import type { ObjectStorage, StoredObject } from "@/lib/storage/types";
 import { type Gender, isValidGender } from "@/lib/titles/constants";
+import { normalizeUuid } from "@/lib/uuid";
 import {
   type CandidatePhotoInput,
   CandidatePhotoValidationError,
   type ValidatedCandidatePhoto,
   validateCandidatePhoto,
 } from "./photo";
-
-const UUID_RE =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export type CandidateDeps = {
   db: Database;
@@ -80,7 +78,7 @@ function toCandidateSummary(row: CandidateRow): CandidateSummary {
 }
 
 function assertValidUuid(id: string, entityLabel: string): void {
-  if (!UUID_RE.test(id)) {
+  if (!normalizeUuid(id)) {
     throw new CandidateError("NOT_FOUND", `${entityLabel} not found`);
   }
 }

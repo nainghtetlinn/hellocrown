@@ -11,11 +11,13 @@ Judgement-call conventions checked during code review. Mechanical checks (format
 ## Shared Helpers
 
 - Put datetime formatting, `datetime-local` conversion, and schedule-window validation in `src/lib/events/datetime.ts` rather than duplicating helpers across admin client components.
+- Validate and lowercase UUID inputs with `normalizeUuid` (`src/lib/uuid.ts`) instead of copying `UUID_RE`.
 - Extract shared UI primitives (badges, selects, date fields) once the same structure appears in two or more places.
 
 ## Server Actions & Auth Boundaries
 
 - Return only fields callers actually read from Server Actions when the client triggers `router.refresh()`.
+- Call `router.refresh()` after a client mutation changes state read by a parent Server Component (e.g., voted cookie or voting status), not just local feedback state.
 - Guard every admin mutation and Server Action with `requireAdmin` / `runAdminEventAction` (or `runAdminRosterAction`) — never rely on proxy middleware alone.
 - Keep public read DTOs strictly free of private/tally fields (`ballotCount`, `voteCount`, `voterIp`, remaining IP allowance).
 - Gate non-voting public data (`draft`/`closed` rosters) inside the service query, not only in page components.

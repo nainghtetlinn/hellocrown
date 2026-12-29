@@ -39,7 +39,7 @@ describe("getFeaturedEventPublicView", () => {
   });
 
   afterAll(async () => {
-    await ctx.close();
+    await ctx?.close();
   });
 
   function adminDeps() {

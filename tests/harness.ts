@@ -1,12 +1,15 @@
 import { sql } from "drizzle-orm";
 import { createDb, type Database } from "@/db";
 import { runMigrations } from "@/db/migrate";
+import { candidates, events, titles } from "@/db/schema";
 import type { SessionInfo, SessionUser } from "@/lib/auth/admin-guard";
+import type { EventManualState } from "@/lib/events/state-machine";
 import type {
   ObjectStorage,
   PutObjectInput,
   StoredObject,
 } from "@/lib/storage/types";
+import type { Gender } from "@/lib/titles/constants";
 
 const SAFE_SCHEMA_RE = /^[a-z_][a-z0-9_]*$/;
 
@@ -176,4 +179,77 @@ export async function createTestContext(
       await db.$client.end?.();
     },
   };
+}
+
+export async function seedEventFixture(
+  db: Database,
+  input: {
+    name?: string;
+    isFeatured?: boolean;
+    startsAt?: Date | null;
+    endsAt?: Date | null;
+    manualState?: EventManualState;
+    hasOpenedVoting?: boolean;
+    now?: Date;
+    titles: Array<{ name: string; gender: Gender }>;
+    candidates: Array<{ name: string; rollNo: string; gender: Gender }>;
+  },
+) {
+  const now = input.now ?? new Date("2026-12-01T12:00:00.000Z");
+
+  return await db.transaction(async (tx) => {
+    const [event] = await tx
+      .insert(events)
+      .values({
+        name: input.name ?? "2026-2027 Fresher Welcome",
+        isFeatured: input.isFeatured ?? false,
+        startsAt: input.startsAt ?? null,
+        endsAt: input.endsAt ?? null,
+        manualState: input.manualState ?? null,
+        hasOpenedVoting: input.hasOpenedVoting ?? false,
+        createdAt: now,
+        updatedAt: now,
+      })
+      .returning();
+
+    const insertedTitles =
+      input.titles.length > 0
+        ? await tx
+            .insert(titles)
+            .values(
+              input.titles.map((title, index) => ({
+                eventId: event.id,
+                name: title.name,
+                gender: title.gender,
+                sortOrder: index,
+              })),
+            )
+            .returning()
+        : [];
+
+    const insertedCandidates =
+      input.candidates.length > 0
+        ? await tx
+            .insert(candidates)
+            .values(
+              input.candidates.map((candidate, index) => ({
+                eventId: event.id,
+                name: candidate.name,
+                rollNo: candidate.rollNo,
+                gender: candidate.gender,
+                photoKey: `events/${event.id}/candidate-${index + 1}.png`,
+                photoUrl: `https://storage.test.local/${event.id}/candidate-${index + 1}.png`,
+                createdAt: new Date(now.getTime() + index),
+                updatedAt: new Date(now.getTime() + index),
+              })),
+            )
+            .returning()
+        : [];
+
+    return {
+      event,
+      titles: insertedTitles,
+      candidates: insertedCandidates,
+    };
+  });
 }

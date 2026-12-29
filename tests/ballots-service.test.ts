@@ -1,6 +1,6 @@
 import { eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { ballots, candidates, events, titleChoices, titles } from "@/db/schema";
+import { ballots, events, titleChoices } from "@/db/schema";
 import {
   BallotError,
   MAX_BALLOTS_PER_IP,
@@ -11,7 +11,12 @@ import {
   getEventById,
   toggleEventVoting,
 } from "@/lib/events/service";
-import { adminSession, createTestContext, type TestContext } from "./harness";
+import {
+  adminSession,
+  createTestContext,
+  seedEventFixture,
+  type TestContext,
+} from "./harness";
 
 const FIXED_NOW = new Date("2026-12-01T12:00:00.000Z");
 
@@ -24,7 +29,7 @@ describe("submitBallot", () => {
       session: adminSession(),
       now: FIXED_NOW,
     });
-  }, 45_000);
+  });
 
   beforeEach(async () => {
     await ctx.db.execute(sql`TRUNCATE TABLE events CASCADE`);
@@ -49,83 +54,43 @@ describe("submitBallot", () => {
     endsAt?: Date | null;
     manualOpen?: boolean;
   }) {
-    return await ctx.db.transaction(async (tx) => {
-      const [event] = await tx
-        .insert(events)
-        .values({
-          name: "2026-2027 Fresher Welcome",
-          startsAt: options?.startsAt ?? null,
-          endsAt: options?.endsAt ?? null,
-          manualState: options?.manualOpen === false ? null : "open",
-          hasOpenedVoting: options?.manualOpen !== false,
-          createdAt: FIXED_NOW,
-          updatedAt: FIXED_NOW,
-        })
-        .returning();
+    const seededCandidates: Array<{
+      name: string;
+      rollNo: string;
+      gender: "male" | "female";
+    }> = [
+      { name: "Bob", rollNo: "1CS-1", gender: "male" },
+      { name: "Charlie", rollNo: "1CS-2", gender: "male" },
+    ];
+    if (!options?.withEmptyTitle) {
+      seededCandidates.push({
+        name: "Alice",
+        rollNo: "1CS-3",
+        gender: "female",
+      });
+    }
 
-      const [king, mrPopular, queen] = await tx
-        .insert(titles)
-        .values([
-          { eventId: event.id, name: "King", gender: "male", sortOrder: 0 },
-          {
-            eventId: event.id,
-            name: "Mr. Popular",
-            gender: "male",
-            sortOrder: 1,
-          },
-          { eventId: event.id, name: "Queen", gender: "female", sortOrder: 2 },
-        ])
-        .returning();
-
-      const candidateValues: Array<typeof candidates.$inferInsert> = [
-        {
-          eventId: event.id,
-          name: "Bob",
-          rollNo: "1CS-1",
-          gender: "male",
-          photoKey: `events/${event.id}/bob.png`,
-          photoUrl: `https://storage.test.local/${event.id}/bob.png`,
-          createdAt: FIXED_NOW,
-          updatedAt: FIXED_NOW,
-        },
-        {
-          eventId: event.id,
-          name: "Charlie",
-          rollNo: "1CS-2",
-          gender: "male",
-          photoKey: `events/${event.id}/charlie.png`,
-          photoUrl: `https://storage.test.local/${event.id}/charlie.png`,
-          createdAt: FIXED_NOW,
-          updatedAt: FIXED_NOW,
-        },
-      ];
-
-      if (!options?.withEmptyTitle) {
-        candidateValues.push({
-          eventId: event.id,
-          name: "Alice",
-          rollNo: "1CS-3",
-          gender: "female",
-          photoKey: `events/${event.id}/alice.png`,
-          photoUrl: `https://storage.test.local/${event.id}/alice.png`,
-          createdAt: FIXED_NOW,
-          updatedAt: FIXED_NOW,
-        });
-      }
-
-      const insertedCandidates = await tx
-        .insert(candidates)
-        .values(candidateValues)
-        .returning();
-
-      const bob = insertedCandidates[0]!;
-      const charlie = insertedCandidates[1]!;
-      const alice = options?.withEmptyTitle
-        ? null
-        : (insertedCandidates[2] ?? null);
-
-      return { event, king, mrPopular, queen, bob, charlie, alice };
+    const seeded = await seedEventFixture(ctx.db, {
+      startsAt: options?.startsAt ?? null,
+      endsAt: options?.endsAt ?? null,
+      manualState: options?.manualOpen === false ? null : "open",
+      hasOpenedVoting: options?.manualOpen !== false,
+      now: FIXED_NOW,
+      titles: [
+        { name: "King", gender: "male" },
+        { name: "Mr. Popular", gender: "male" },
+        { name: "Queen", gender: "female" },
+      ],
+      candidates: seededCandidates,
     });
+
+    const [king, mrPopular, queen] = seeded.titles;
+    const [bob, charlie] = seeded.candidates;
+    const alice = options?.withEmptyTitle
+      ? null
+      : (seeded.candidates[2] ?? null);
+
+    return { event: seeded.event, king, mrPopular, queen, bob, charlie, alice };
   }
 
   it("persists a complete Ballot allowing the same Candidate across compatible Titles and returns a per-Event HttpOnly cookie", async () => {

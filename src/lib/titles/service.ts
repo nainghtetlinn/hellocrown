@@ -3,10 +3,8 @@ import type { Database } from "@/db";
 import { type EventRow, events, type TitleRow, titles } from "@/db/schema";
 import { requireAdmin, type SessionInfo } from "@/lib/auth/admin-guard";
 import { isRosterLocked } from "@/lib/events/state-machine";
+import { normalizeUuid } from "@/lib/uuid";
 import { type Gender, isValidGender } from "./constants";
-
-const UUID_RE =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export type TitleDeps = {
   db: Database;
@@ -53,7 +51,7 @@ function toTitleSummary(row: TitleRow): TitleSummary {
 }
 
 function assertValidUuid(id: string, entityLabel: string): void {
-  if (!UUID_RE.test(id)) {
+  if (!normalizeUuid(id)) {
     throw new TitleError("NOT_FOUND", `${entityLabel} not found`);
   }
 }
@@ -274,12 +272,15 @@ export async function reorderTitles(
       .orderBy(asc(titles.sortOrder), asc(titles.id));
 
     const existingById = new Map(existing.map((row) => [row.id, row]));
-    const uniqueOrderedIds = new Set(input.orderedIds);
+    const normalizedOrderedIds = input.orderedIds.map(
+      (id) => normalizeUuid(id) ?? id,
+    );
+    const uniqueOrderedIds = new Set(normalizedOrderedIds);
 
     if (
-      input.orderedIds.length !== existing.length ||
+      normalizedOrderedIds.length !== existing.length ||
       uniqueOrderedIds.size !== existing.length ||
-      input.orderedIds.some((id) => !existingById.has(id))
+      normalizedOrderedIds.some((id) => !existingById.has(id))
     ) {
       throw new TitleError(
         "VALIDATION_ERROR",
@@ -291,7 +292,7 @@ export async function reorderTitles(
       return [];
     }
 
-    const caseChunks = input.orderedIds.map(
+    const caseChunks = normalizedOrderedIds.map(
       (id, index) =>
         sql`WHEN ${titles.id} = ${id}::uuid THEN ${index}::integer`,
     );
@@ -303,13 +304,13 @@ export async function reorderTitles(
       .where(
         and(
           eq(titles.eventId, input.eventId),
-          inArray(titles.id, input.orderedIds),
+          inArray(titles.id, normalizedOrderedIds),
         ),
       )
       .returning();
 
     const updatedById = new Map(updatedRows.map((row) => [row.id, row]));
-    return input.orderedIds.map((id) => {
+    return normalizedOrderedIds.map((id) => {
       const row = updatedById.get(id);
       if (!row) {
         throw new TitleError("NOT_FOUND", "Title not found");

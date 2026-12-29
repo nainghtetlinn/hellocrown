@@ -37,7 +37,7 @@ describe("events service", () => {
   });
 
   afterAll(async () => {
-    await ctx.close();
+    await ctx?.close();
   });
 
   it("rejects unauthenticated and non-admin callers on every admin event operation", async () => {

@@ -75,7 +75,7 @@ describe("candidates service", () => {
   });
 
   afterAll(async () => {
-    await ctx.close();
+    await ctx?.close();
   });
 
   function deps(overrides: { session?: typeof ctx.session; now?: Date } = {}) {

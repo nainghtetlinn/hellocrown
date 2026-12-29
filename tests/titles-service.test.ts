@@ -37,7 +37,7 @@ describe("titles service", () => {
   });
 
   afterAll(async () => {
-    await ctx.close();
+    await ctx?.close();
   });
 
   it("exposes the 6 preset Titles with binary genders", () => {

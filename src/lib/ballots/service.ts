@@ -3,11 +3,9 @@ import type { Database } from "@/db";
 import { ballots, candidates, events, titleChoices, titles } from "@/db/schema";
 import { resolveEventStatus } from "@/lib/events/state-machine";
 import type { Gender } from "@/lib/titles/constants";
+import { normalizeUuid as parseUuid } from "@/lib/uuid";
 import { buildVotedCookie, type VotedCookie } from "./cookie";
 import { UNKNOWN_CLIENT_IP } from "./ip";
-
-const UUID_RE =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export const MAX_BALLOTS_PER_IP = 3;
 
@@ -74,10 +72,11 @@ function normalizeUuid(
   code: BallotErrorCode,
   message: string,
 ): string {
-  if (typeof id !== "string" || !UUID_RE.test(id)) {
+  const normalized = parseUuid(id);
+  if (!normalized) {
     throw new BallotError(code, message);
   }
-  return id.toLowerCase();
+  return normalized;
 }
 
 export async function submitBallot(
