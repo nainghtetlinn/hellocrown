@@ -34,7 +34,9 @@ describe("test harness & Postgres migrations", () => {
 
   it("applies migrations against the isolated test schema and injects session, storage, now, and clientIp", async () => {
     const fixedNow = new Date("2026-12-29T10:00:00.000Z");
-    const customSession = nonAdminSession({ email: "member@hellocrown.test" });
+    const customSession = nonAdminSession({
+      email: "other-account@hellocrown.test",
+    });
     const storage = createFakeStorage();
 
     const ctx = await createTestContext({
@@ -45,13 +47,20 @@ describe("test harness & Postgres migrations", () => {
     });
 
     try {
-      const searchPathResult = await ctx.db.execute(sql`SHOW search_path`);
-      expect(searchPathResult.rows[0]).toEqual({ search_path: "test" });
+      const expectedMigrationsSchema = ctx.usingDedicatedUrl
+        ? "drizzle"
+        : ctx.schemaName;
+      if (!ctx.usingDedicatedUrl) {
+        const searchPathResult = await ctx.db.execute(sql`SHOW search_path`);
+        expect(searchPathResult.rows[0]).toEqual({
+          search_path: ctx.schemaName,
+        });
+      }
 
       const migrationsTableCheck = await ctx.db.execute(sql`
         SELECT COUNT(*)::int AS count
         FROM information_schema.tables
-        WHERE table_schema = 'test'
+        WHERE table_schema = ${expectedMigrationsSchema}
           AND table_name = '__drizzle_migrations'
       `);
       expect(migrationsTableCheck.rows[0]).toEqual({ count: 1 });

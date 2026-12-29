@@ -1,7 +1,7 @@
 import { sql } from "drizzle-orm";
 import { createDb, type Database } from "@/db";
 import { runMigrations } from "@/db/migrate";
-import type { SessionInfo } from "@/lib/auth/admin-guard";
+import type { SessionInfo, SessionUser } from "@/lib/auth/admin-guard";
 import type {
   ObjectStorage,
   PutObjectInput,
@@ -48,9 +48,9 @@ export function createFakeStorage(
   };
 }
 
-export function adminSession(
-  overrides?: Partial<NonNullable<NonNullable<SessionInfo>["user"]>>,
-): SessionInfo {
+export function adminSession(overrides?: Partial<SessionUser>): {
+  user: SessionUser;
+} {
   return {
     user: {
       id: "00000000-0000-4000-8000-000000000001",
@@ -62,26 +62,23 @@ export function adminSession(
   };
 }
 
-export function nonAdminSession(
-  overrides?: Partial<NonNullable<NonNullable<SessionInfo>["user"]>>,
-): SessionInfo {
+export function nonAdminSession(overrides?: Partial<SessionUser>): {
+  user: SessionUser;
+} {
   return {
     user: {
       id: "00000000-0000-4000-8000-000000000002",
-      email: "voter@hellocrown.test",
-      name: "Regular User",
+      email: "non-admin@hellocrown.test",
+      name: "Non-Admin Account",
       role: "user",
       ...overrides,
     },
   };
 }
 
-export function unauthenticatedSession(): SessionInfo {
-  return null;
-}
-
 export type TestDatabaseTarget = {
   connectionString: string;
+  adminConnectionString?: string;
   schemaName: string;
   usingDedicatedUrl: boolean;
 };
@@ -110,9 +107,17 @@ export function resolveTestDatabaseTarget(
   }
 
   const url = new URL(fallbackUrl);
-  url.searchParams.set("options", `-c search_path=${schemaName}`);
+  const existingOptions = url.searchParams.get("options")?.trim();
+  const searchPathOption = `-c search_path=${schemaName}`;
+  url.searchParams.set(
+    "options",
+    existingOptions
+      ? `${existingOptions} ${searchPathOption}`
+      : searchPathOption,
+  );
   return {
     connectionString: url.toString(),
+    adminConnectionString: fallbackUrl,
     schemaName,
     usingDedicatedUrl: false,
   };
@@ -140,8 +145,8 @@ export async function createTestContext(
 ): Promise<TestContext> {
   const target = resolveTestDatabaseTarget(overrides.schemaName);
 
-  if (!target.usingDedicatedUrl) {
-    const adminDb = createDb(process.env.DATABASE_URL_UNPOOLED!);
+  if (!target.usingDedicatedUrl && target.adminConnectionString) {
+    const adminDb = createDb(target.adminConnectionString);
     try {
       await adminDb.execute(
         sql.raw(`CREATE SCHEMA IF NOT EXISTS "${target.schemaName}"`),

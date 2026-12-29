@@ -5,15 +5,11 @@ import {
   requireAdmin,
   toAuthErrorResponse,
 } from "@/lib/auth/admin-guard";
-import {
-  adminSession,
-  nonAdminSession,
-  unauthenticatedSession,
-} from "./harness";
+import { adminSession, nonAdminSession } from "./harness";
 
 describe("admin authorization guard", () => {
   it("rejects unauthenticated callers with 401 UNAUTHORIZED", () => {
-    expect(() => requireAdmin(unauthenticatedSession())).toThrow(AuthError);
+    expect(() => requireAdmin(null)).toThrow(AuthError);
     expect(() => requireAdmin({ user: null })).toThrow(AuthError);
 
     try {
@@ -48,7 +44,7 @@ describe("admin authorization guard", () => {
   it("returns the verified admin user when role is strictly 'admin'", () => {
     const session = adminSession({ email: "organizer@university.edu" });
     expect(isAdminSession(session)).toBe(true);
-    expect(requireAdmin(session)).toEqual(session!.user);
+    expect(requireAdmin(session)).toEqual(session.user);
   });
 
   it("converts AuthError into JSON HTTP response and returns null for other errors", async () => {

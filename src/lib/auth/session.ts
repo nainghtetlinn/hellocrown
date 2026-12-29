@@ -9,12 +9,7 @@ export async function getServerSession(): Promise<SessionInfo> {
   const { data } = await auth.getSession();
   if (!data?.user) return null;
 
-  const rawUser = data.user as {
-    id: string;
-    email: string;
-    name?: string | null;
-    role?: string | null;
-  };
+  const rawUser = data.user as SessionUser;
 
   return {
     user: {
