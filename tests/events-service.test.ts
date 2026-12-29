@@ -123,11 +123,27 @@ describe("events service", () => {
       updateEvent(deps, { id: draft.id, name: "  " }),
     ).rejects.toMatchObject({ code: "VALIDATION_ERROR", status: 400 });
 
+    // Reject invalid Date instances
+    await expect(
+      createEvent(deps, {
+        name: "Invalid Start",
+        startsAt: new Date("not-a-date"),
+      }),
+    ).rejects.toMatchObject({ code: "VALIDATION_ERROR", status: 400 });
+
     // Reject updating endsAt to be <= existing startsAt
     await expect(
       updateEvent(deps, {
         id: scheduled.id,
         endsAt: new Date("2026-12-05T09:00:00.000Z"),
+      }),
+    ).rejects.toMatchObject({ code: "VALIDATION_ERROR", status: 400 });
+
+    // Reject updating startsAt to be >= existing endsAt
+    await expect(
+      updateEvent(deps, {
+        id: scheduled.id,
+        startsAt: new Date("2026-12-05T18:00:00.000Z"),
       }),
     ).rejects.toMatchObject({ code: "VALIDATION_ERROR", status: 400 });
 
@@ -211,6 +227,15 @@ describe("events service", () => {
     expect(
       (await getFeaturedEventSummary({ db: ctx.db, now: FIXED_NOW }))?.id,
     ).toBe(second.id);
+
+    // Concurrent Featured Event switches serialize cleanly via advisory lock
+    const concurrentResults = await Promise.all([
+      setFeaturedEvent(deps, { eventId: first.id }),
+      setFeaturedEvent(deps, { eventId: second.id }),
+    ]);
+    expect(concurrentResults.every((r) => r !== null)).toBe(true);
+    const afterConcurrent = await listEvents(deps);
+    expect(afterConcurrent.filter((e) => e.isFeatured)).toHaveLength(1);
 
     // Clearing featured event restores empty state
     expect(await setFeaturedEvent(deps, { eventId: null })).toBeNull();

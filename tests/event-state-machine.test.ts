@@ -283,5 +283,18 @@ describe("isRosterLocked", () => {
         T_AFTER,
       ),
     ).toBe(true);
+
+    expect(
+      isRosterLocked(
+        {
+          startsAt: T_START,
+          endsAt: T_END,
+          manualState: "open",
+          hasOpenedVoting: false,
+          ballotCount: 0,
+        },
+        T_AFTER,
+      ),
+    ).toBe(true);
   });
 });

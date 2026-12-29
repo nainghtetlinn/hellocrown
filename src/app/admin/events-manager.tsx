@@ -10,30 +10,25 @@ import {
   X,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useEffect, useRef, useState } from "react";
 import { EventStatusBadge } from "@/components/event-status-badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import type { EventManualState, EventStatus } from "@/lib/events/state-machine";
+import type { AdminEventSummary } from "@/lib/events/service";
 import {
+  type ActionResult,
   createEventAction,
   deleteEventAction,
   renameEventAction,
   setFeaturedEventAction,
 } from "./events/actions";
 
-export type SerializedAdminEvent = {
-  id: string;
-  name: string;
-  isFeatured: boolean;
+export type SerializedAdminEvent = Omit<
+  AdminEventSummary,
+  "startsAt" | "endsAt" | "createdAt" | "updatedAt"
+> & {
   startsAt: string | null;
   endsAt: string | null;
-  manualState: EventManualState;
-  hasOpenedVoting: boolean;
-  status: EventStatus;
-  isRosterLocked: boolean;
-  candidateCount: number;
-  ballotCount: number;
   createdAt: string;
   updatedAt: string;
 };
@@ -53,6 +48,101 @@ function toOptionalIso(localDateTime: string): string | null {
   return parsed.toISOString();
 }
 
+function DeleteEventDialog({
+  event,
+  isBusy,
+  error,
+  onCancel,
+  onConfirm,
+}: {
+  event: SerializedAdminEvent | null;
+  isBusy: boolean;
+  error: string | null;
+  onCancel: () => void;
+  onConfirm: () => void;
+}) {
+  const dialogRef = useRef<HTMLDialogElement>(null);
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+
+    if (event && !dialog.open) {
+      dialog.showModal();
+    } else if (!event && dialog.open) {
+      dialog.close();
+    }
+  }, [event]);
+
+  return (
+    <dialog
+      ref={dialogRef}
+      aria-labelledby="delete-event-dialog-title"
+      onCancel={(e) => {
+        if (isBusy) {
+          e.preventDefault();
+          return;
+        }
+        onCancel();
+      }}
+      onClose={() => {
+        if (!isBusy) onCancel();
+      }}
+      className="m-auto w-full max-w-md rounded-2xl border bg-card p-6 text-card-foreground shadow-lg backdrop:bg-background/80 backdrop:backdrop-blur-sm"
+    >
+      {event ? (
+        <div className="flex flex-col gap-4">
+          <div>
+            <h3
+              id="delete-event-dialog-title"
+              className="text-lg font-semibold tracking-tight"
+            >
+              Delete &ldquo;{event.name}&rdquo;?
+            </h3>
+            <p className="mt-2 text-sm text-muted-foreground">
+              This permanently deletes this event along with all of its
+              candidates, photos, titles, and ballots. This action cannot be
+              undone.
+            </p>
+            {event.isFeatured ? (
+              <p className="mt-2 text-sm font-medium text-foreground">
+                This is currently the Featured Event. Deleting it will return
+                the public homepage to its empty state.
+              </p>
+            ) : null}
+          </div>
+
+          {error ? (
+            <p role="alert" className="text-sm text-destructive">
+              {error}
+            </p>
+          ) : null}
+
+          <div className="flex justify-end gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              disabled={isBusy}
+              onClick={onCancel}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              disabled={isBusy}
+              onClick={onConfirm}
+            >
+              <Trash2 aria-hidden="true" />
+              {isBusy ? "Deleting…" : "Permanently delete"}
+            </Button>
+          </div>
+        </div>
+      ) : null}
+    </dialog>
+  );
+}
+
 export function EventsManager({
   initialEvents,
 }: {
@@ -67,6 +157,7 @@ export function EventsManager({
   const [isCreating, setIsCreating] = useState(false);
 
   const [listError, setListError] = useState<string | null>(null);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
   const [busyEventId, setBusyEventId] = useState<string | null>(null);
 
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -74,6 +165,33 @@ export function EventsManager({
 
   const [eventPendingDelete, setEventPendingDelete] =
     useState<SerializedAdminEvent | null>(null);
+
+  async function runListMutation(
+    eventId: string,
+    action: () => Promise<ActionResult>,
+    options: {
+      onError?: (message: string) => void;
+      onSuccess?: () => void;
+    } = {},
+  ) {
+    const reportError = options.onError ?? setListError;
+    setListError(null);
+    setDeleteError(null);
+    setBusyEventId(eventId);
+    try {
+      const result = await action();
+      if (!result.ok) {
+        reportError(result.error);
+        return;
+      }
+      options.onSuccess?.();
+      router.refresh();
+    } catch {
+      reportError("Network error. Please try again.");
+    } finally {
+      setBusyEventId(null);
+    }
+  }
 
   async function handleCreate(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -118,6 +236,8 @@ export function EventsManager({
       setNewStartsAt("");
       setNewEndsAt("");
       router.refresh();
+    } catch {
+      setCreateError("Network error. Please try again.");
     } finally {
       setIsCreating(false);
     }
@@ -139,61 +259,42 @@ export function EventsManager({
     eventId: string,
   ) {
     e.preventDefault();
-    setListError(null);
-
     const trimmed = editingName.trim();
     if (!trimmed) {
       setListError("Event name is required.");
       return;
     }
 
-    setBusyEventId(eventId);
-    try {
-      const result = await renameEventAction({ id: eventId, name: trimmed });
-      if (!result.ok) {
-        setListError(result.error);
-        return;
-      }
-      setEditingId(null);
-      setEditingName("");
-      router.refresh();
-    } finally {
-      setBusyEventId(null);
-    }
+    await runListMutation(
+      eventId,
+      () => renameEventAction({ id: eventId, name: trimmed }),
+      {
+        onSuccess: () => {
+          setEditingId(null);
+          setEditingName("");
+        },
+      },
+    );
   }
 
   async function handleToggleFeatured(event: SerializedAdminEvent) {
-    setListError(null);
-    setBusyEventId(event.id);
-    try {
-      const result = await setFeaturedEventAction({
+    await runListMutation(event.id, () =>
+      setFeaturedEventAction({
         eventId: event.isFeatured ? null : event.id,
-      });
-      if (!result.ok) {
-        setListError(result.error);
-        return;
-      }
-      router.refresh();
-    } finally {
-      setBusyEventId(null);
-    }
+      }),
+    );
   }
 
   async function handleConfirmDelete() {
     if (!eventPendingDelete) return;
-    setListError(null);
-    setBusyEventId(eventPendingDelete.id);
-    try {
-      const result = await deleteEventAction({ id: eventPendingDelete.id });
-      if (!result.ok) {
-        setListError(result.error);
-        return;
-      }
-      setEventPendingDelete(null);
-      router.refresh();
-    } finally {
-      setBusyEventId(null);
-    }
+    await runListMutation(
+      eventPendingDelete.id,
+      () => deleteEventAction({ id: eventPendingDelete.id }),
+      {
+        onError: setDeleteError,
+        onSuccess: () => setEventPendingDelete(null),
+      },
+    );
   }
 
   return (
@@ -415,6 +516,7 @@ export function EventsManager({
                       disabled={isBusy}
                       onClick={() => {
                         setListError(null);
+                        setDeleteError(null);
                         setEventPendingDelete(event);
                       }}
                     >
@@ -429,58 +531,18 @@ export function EventsManager({
         )}
       </section>
 
-      {eventPendingDelete ? (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-background/80 p-4 backdrop-blur-sm"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="delete-event-dialog-title"
-        >
-          <div className="flex w-full max-w-md flex-col gap-4 rounded-2xl border bg-card p-6 text-card-foreground shadow-lg">
-            <div>
-              <h3
-                id="delete-event-dialog-title"
-                className="text-lg font-semibold tracking-tight"
-              >
-                Delete &ldquo;{eventPendingDelete.name}&rdquo;?
-              </h3>
-              <p className="mt-2 text-sm text-muted-foreground">
-                This permanently deletes this event along with all of its
-                candidates, photos, titles, and ballots. This action cannot be
-                undone.
-              </p>
-              {eventPendingDelete.isFeatured ? (
-                <p className="mt-2 text-sm font-medium text-foreground">
-                  This is currently the Featured Event. Deleting it will return
-                  the public homepage to its empty state.
-                </p>
-              ) : null}
-            </div>
-
-            <div className="flex justify-end gap-2">
-              <Button
-                type="button"
-                variant="outline"
-                disabled={busyEventId === eventPendingDelete.id}
-                onClick={() => setEventPendingDelete(null)}
-              >
-                Cancel
-              </Button>
-              <Button
-                type="button"
-                variant="destructive"
-                disabled={busyEventId === eventPendingDelete.id}
-                onClick={handleConfirmDelete}
-              >
-                <Trash2 aria-hidden="true" />
-                {busyEventId === eventPendingDelete.id
-                  ? "Deleting…"
-                  : "Permanently delete"}
-              </Button>
-            </div>
-          </div>
-        </div>
-      ) : null}
+      <DeleteEventDialog
+        event={eventPendingDelete}
+        isBusy={
+          eventPendingDelete !== null && busyEventId === eventPendingDelete.id
+        }
+        error={deleteError}
+        onCancel={() => {
+          setDeleteError(null);
+          setEventPendingDelete(null);
+        }}
+        onConfirm={handleConfirmDelete}
+      />
     </div>
   );
 }

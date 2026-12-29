@@ -1,4 +1,4 @@
-import { desc, eq } from "drizzle-orm";
+import { desc, eq, sql } from "drizzle-orm";
 import type { Database } from "@/db";
 import { type EventRow, events } from "@/db/schema";
 import { requireAdmin, type SessionInfo } from "@/lib/auth/admin-guard";
@@ -58,16 +58,6 @@ export class EventError extends Error {
     this.code = code;
     this.status = code === "NOT_FOUND" ? 404 : 400;
   }
-}
-
-export function toEventErrorResponse(error: unknown): Response | null {
-  if (error instanceof EventError) {
-    return Response.json(
-      { error: error.message, code: error.code },
-      { status: error.status },
-    );
-  }
-  return null;
 }
 
 function normalizeName(name: string): string {
@@ -188,41 +178,48 @@ export async function updateEvent(
   const now = deps.now ?? new Date();
   assertValidEventId(input.id);
 
-  const [existing] = await deps.db
-    .select()
-    .from(events)
-    .where(eq(events.id, input.id))
-    .limit(1);
+  return await deps.db.transaction(async (tx) => {
+    const [existing] = await tx
+      .select()
+      .from(events)
+      .where(eq(events.id, input.id))
+      .for("update")
+      .limit(1);
 
-  if (!existing) {
-    throw new EventError("NOT_FOUND", "Event not found");
-  }
+    if (!existing) {
+      throw new EventError("NOT_FOUND", "Event not found");
+    }
 
-  const nextName =
-    input.name !== undefined ? normalizeName(input.name) : existing.name;
-  const nextStartsAt =
-    input.startsAt !== undefined
-      ? assertValidDate(input.startsAt, "Start time")
-      : existing.startsAt;
-  const nextEndsAt =
-    input.endsAt !== undefined
-      ? assertValidDate(input.endsAt, "End time")
-      : existing.endsAt;
+    const nextName =
+      input.name !== undefined ? normalizeName(input.name) : existing.name;
+    const nextStartsAt =
+      input.startsAt !== undefined
+        ? assertValidDate(input.startsAt, "Start time")
+        : existing.startsAt;
+    const nextEndsAt =
+      input.endsAt !== undefined
+        ? assertValidDate(input.endsAt, "End time")
+        : existing.endsAt;
 
-  assertValidWindow(nextStartsAt, nextEndsAt);
+    assertValidWindow(nextStartsAt, nextEndsAt);
 
-  const [updated] = await deps.db
-    .update(events)
-    .set({
-      name: nextName,
-      startsAt: nextStartsAt,
-      endsAt: nextEndsAt,
-      updatedAt: now,
-    })
-    .where(eq(events.id, input.id))
-    .returning();
+    const [updated] = await tx
+      .update(events)
+      .set({
+        name: nextName,
+        startsAt: nextStartsAt,
+        endsAt: nextEndsAt,
+        updatedAt: now,
+      })
+      .where(eq(events.id, input.id))
+      .returning();
 
-  return toAdminEventSummary(updated, now);
+    if (!updated) {
+      throw new EventError("NOT_FOUND", "Event not found");
+    }
+
+    return toAdminEventSummary(updated, now);
+  });
 }
 
 export async function setFeaturedEvent(
@@ -237,6 +234,10 @@ export async function setFeaturedEvent(
   }
 
   const updated = await deps.db.transaction(async (tx) => {
+    await tx.execute(
+      sql`SELECT pg_advisory_xact_lock(hashtext('hellocrown:featured_event'))`,
+    );
+
     await tx
       .update(events)
       .set({ isFeatured: false, updatedAt: now })

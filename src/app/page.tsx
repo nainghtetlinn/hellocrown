@@ -31,7 +31,7 @@ async function FeaturedEventContent() {
             HelloCrown
           </h1>
           <p className="text-base text-muted-foreground">
-            No active voting event right now
+            No voting event right now
           </p>
         </div>
       </main>

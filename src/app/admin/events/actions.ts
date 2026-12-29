@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { getDb } from "@/db";
-import { AuthError } from "@/lib/auth/admin-guard";
+import { AuthError, requireAdmin } from "@/lib/auth/admin-guard";
 import { getServerSession } from "@/lib/auth/session";
 import {
   createEvent,
@@ -12,7 +12,11 @@ import {
   updateEvent,
 } from "@/lib/events/service";
 
-export type ActionFailure = { ok: false; error: string; code?: string };
+export type ActionFailure = {
+  ok: false;
+  error: string;
+  code?: AuthError["code"] | EventError["code"];
+};
 
 export type ActionResult<T = unknown> =
   | (T extends object ? { ok: true } & T : { ok: true })
@@ -22,7 +26,14 @@ function parseOptionalIsoDate(
   value: string | null | undefined,
   fieldLabel: string,
 ): Date | null {
-  if (!value || value.trim() === "") return null;
+  if (value === null || value === undefined) return null;
+  if (typeof value !== "string") {
+    throw new EventError(
+      "VALIDATION_ERROR",
+      `${fieldLabel} must be a valid date`,
+    );
+  }
+  if (value.trim() === "") return null;
   const parsed = new Date(value);
   if (Number.isNaN(parsed.getTime())) {
     throw new EventError(
@@ -41,9 +52,21 @@ function toActionError(error: unknown): ActionFailure {
   return { ok: false, error: "Something went wrong. Please try again." };
 }
 
-function revalidateEventViews() {
-  revalidatePath("/admin");
-  revalidatePath("/");
+async function runAdminEventAction<T extends object>(
+  fn: (
+    session: NonNullable<Awaited<ReturnType<typeof getServerSession>>>,
+  ) => Promise<T>,
+): Promise<ActionResult<T>> {
+  try {
+    const session = await getServerSession();
+    requireAdmin(session);
+    const data = await fn(session!);
+    revalidatePath("/admin");
+    revalidatePath("/");
+    return { ok: true, ...data } as ActionResult<T>;
+  } catch (error) {
+    return toActionError(error);
+  }
 }
 
 export async function createEventAction(input: {
@@ -51,68 +74,47 @@ export async function createEventAction(input: {
   startsAt?: string | null;
   endsAt?: string | null;
 }): Promise<ActionResult<{ eventId: string }>> {
-  try {
-    const session = await getServerSession();
+  return runAdminEventAction(async (session) => {
     const startsAt = parseOptionalIsoDate(input.startsAt, "Start time");
     const endsAt = parseOptionalIsoDate(input.endsAt, "End time");
-
     const created = await createEvent(
       { db: getDb(), session },
       { name: input.name, startsAt, endsAt },
     );
-
-    revalidateEventViews();
-    return { ok: true, eventId: created.id };
-  } catch (error) {
-    return toActionError(error);
-  }
+    return { eventId: created.id };
+  });
 }
 
 export async function renameEventAction(input: {
   id: string;
   name: string;
 }): Promise<ActionResult> {
-  try {
-    const session = await getServerSession();
+  return runAdminEventAction(async (session) => {
     await updateEvent(
       { db: getDb(), session },
       { id: input.id, name: input.name },
     );
-
-    revalidateEventViews();
-    return { ok: true };
-  } catch (error) {
-    return toActionError(error);
-  }
+    return {};
+  });
 }
 
 export async function setFeaturedEventAction(input: {
   eventId: string | null;
 }): Promise<ActionResult> {
-  try {
-    const session = await getServerSession();
+  return runAdminEventAction(async (session) => {
     await setFeaturedEvent(
       { db: getDb(), session },
       { eventId: input.eventId },
     );
-
-    revalidateEventViews();
-    return { ok: true };
-  } catch (error) {
-    return toActionError(error);
-  }
+    return {};
+  });
 }
 
 export async function deleteEventAction(input: {
   id: string;
 }): Promise<ActionResult> {
-  try {
-    const session = await getServerSession();
+  return runAdminEventAction(async (session) => {
     await deleteEvent({ db: getDb(), session }, { id: input.id });
-
-    revalidateEventViews();
-    return { ok: true };
-  } catch (error) {
-    return toActionError(error);
-  }
+    return {};
+  });
 }
