@@ -6,7 +6,7 @@ import {
   deleteEvent,
   EventError,
   getEventById,
-  getFeaturedEventSummary,
+  getFeaturedEventPublicView,
   listEvents,
   setFeaturedEvent,
   toggleEventVoting,
@@ -189,7 +189,7 @@ describe("events service", () => {
     const deps = { db: ctx.db, session: adminSession(), now: FIXED_NOW };
 
     expect(
-      await getFeaturedEventSummary({ db: ctx.db, now: FIXED_NOW }),
+      await getFeaturedEventPublicView({ db: ctx.db, now: FIXED_NOW }),
     ).toBeNull();
 
     const first = await createEvent(deps, {
@@ -202,7 +202,7 @@ describe("events service", () => {
     expect(featuredFirst?.id).toBe(first.id);
     expect(featuredFirst?.isFeatured).toBe(true);
 
-    const publicView = await getFeaturedEventSummary({
+    const publicView = await getFeaturedEventPublicView({
       db: ctx.db,
       now: FIXED_NOW,
     });
@@ -213,6 +213,7 @@ describe("events service", () => {
       endsAt: null,
       status: "scheduled",
       serverNow: FIXED_NOW,
+      titles: [],
     });
     expect(publicView).not.toHaveProperty("ballotCount");
     expect(publicView).not.toHaveProperty("hasOpenedVoting");
@@ -242,7 +243,7 @@ describe("events service", () => {
       }),
     ).rejects.toMatchObject({ code: "NOT_FOUND", status: 404 });
     expect(
-      (await getFeaturedEventSummary({ db: ctx.db, now: FIXED_NOW }))?.id,
+      (await getFeaturedEventPublicView({ db: ctx.db, now: FIXED_NOW }))?.id,
     ).toBe(second.id);
 
     // Concurrent Featured Event switches serialize cleanly via advisory lock
@@ -257,7 +258,7 @@ describe("events service", () => {
     // Clearing featured event restores empty state
     expect(await setFeaturedEvent(deps, { eventId: null })).toBeNull();
     expect(
-      await getFeaturedEventSummary({ db: ctx.db, now: FIXED_NOW }),
+      await getFeaturedEventPublicView({ db: ctx.db, now: FIXED_NOW }),
     ).toBeNull();
   });
 
@@ -281,7 +282,7 @@ describe("events service", () => {
     expect(deleted).toEqual({ deletedId: featured.id, wasFeatured: true });
 
     expect(
-      await getFeaturedEventSummary({ db: ctx.db, now: FIXED_NOW }),
+      await getFeaturedEventPublicView({ db: ctx.db, now: FIXED_NOW }),
     ).toBeNull();
     const remaining = await listEvents(deps);
     expect(remaining.map((e) => e.id)).toEqual([other.id]);

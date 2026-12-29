@@ -42,15 +42,6 @@ export type AdminEventSummary = {
   updatedAt: Date;
 };
 
-export type FeaturedEventSummary = {
-  id: string;
-  name: string;
-  startsAt: Date | null;
-  endsAt: Date | null;
-  status: EventStatus;
-  serverNow: Date;
-};
-
 export type PublicCandidate = {
   id: string;
   name: string;
@@ -519,38 +510,6 @@ export async function deleteEvent(
   }
 
   return { deletedId: result.deletedId, wasFeatured: result.wasFeatured };
-}
-
-export async function getFeaturedEventSummary(
-  deps: PublicEventDeps,
-): Promise<FeaturedEventSummary | null> {
-  const now = deps.now ?? new Date();
-
-  const [row] = await deps.db
-    .select()
-    .from(events)
-    .where(eq(events.isFeatured, true))
-    .limit(1);
-
-  if (!row) {
-    return null;
-  }
-
-  return {
-    id: row.id,
-    name: row.name,
-    startsAt: row.startsAt,
-    endsAt: row.endsAt,
-    status: resolveEventStatus(
-      {
-        startsAt: row.startsAt,
-        endsAt: row.endsAt,
-        manualState: row.manualState,
-      },
-      now,
-    ),
-    serverNow: now,
-  };
 }
 
 export async function getFeaturedEventPublicView(

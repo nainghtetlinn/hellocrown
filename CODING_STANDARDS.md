@@ -18,3 +18,4 @@ Judgement-call conventions checked during code review. Mechanical checks (format
 - Return only fields callers actually read from Server Actions when the client triggers `router.refresh()`.
 - Guard every admin mutation and Server Action with `requireAdmin` / `runAdminEventAction` (or `runAdminRosterAction`) — never rely on proxy middleware alone.
 - Keep public read DTOs strictly free of private/tally fields (`ballotCount`, `voteCount`, `voterIp`, remaining IP allowance).
+- Gate non-voting public data (`draft`/`closed` rosters) inside the service query, not only in page components.
