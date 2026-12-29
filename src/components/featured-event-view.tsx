@@ -1,52 +1,54 @@
 import { Crown, Eye } from "lucide-react";
+import type { ReactNode } from "react";
 import { CandidatePhoto } from "@/components/candidate-photo";
 import { EventStatusBadge } from "@/components/event-status-badge";
 import { GenderBadge } from "@/components/gender-badge";
 import { VotingCountdown } from "@/components/voting-countdown";
 import { formatEventDateTime } from "@/lib/events/datetime";
+import type {
+  FeaturedEventPublicView,
+  PublicTitle,
+} from "@/lib/events/service";
 import type { EventStatus } from "@/lib/events/state-machine";
-import type { Gender } from "@/lib/titles/constants";
 
-export type SerializedPublicCandidate = {
-  id: string;
-  name: string;
-  rollNo: string;
-  photoUrl: string;
-};
-
-export type SerializedPublicTitle = {
-  id: string;
-  name: string;
-  gender: Gender;
-  sortOrder: number;
-  candidates: SerializedPublicCandidate[];
-};
-
-export type SerializedFeaturedEvent = {
-  id: string;
-  name: string;
+export type SerializedFeaturedEvent = Omit<
+  FeaturedEventPublicView,
+  "startsAt" | "endsAt" | "serverNow"
+> & {
   startsAt: string | null;
   endsAt: string | null;
-  status: EventStatus;
   serverNow: string;
-  titles: SerializedPublicTitle[];
 };
 
-function EmptyState() {
+function EventMark() {
+  return (
+    <div className="flex size-12 items-center justify-center rounded-2xl bg-primary/10 text-primary">
+      <Crown className="size-6" aria-hidden="true" />
+    </div>
+  );
+}
+
+function CenteredStatusShell({ children }: { children: ReactNode }) {
   return (
     <main className="flex flex-1 flex-col items-center justify-center px-6 py-24 text-center">
       <div className="flex max-w-md flex-col items-center gap-4">
-        <div className="flex size-12 items-center justify-center rounded-2xl bg-primary/10 text-primary">
-          <Crown className="size-6" aria-hidden="true" />
-        </div>
-        <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">
-          HelloCrown
-        </h1>
-        <p className="text-base text-muted-foreground">
-          No voting event right now. Check back soon.
-        </p>
+        <EventMark />
+        {children}
       </div>
     </main>
+  );
+}
+
+function EmptyState() {
+  return (
+    <CenteredStatusShell>
+      <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">
+        HelloCrown
+      </h1>
+      <p className="text-base text-muted-foreground">
+        No voting event right now. Check back soon.
+      </p>
+    </CenteredStatusShell>
   );
 }
 
@@ -55,42 +57,41 @@ function NonVotingState({ event }: { event: SerializedFeaturedEvent }) {
   const description = isDraft
     ? "Voting is not currently open. This event is still being prepared — check back soon."
     : "Voting is closed and no longer accepting ballots.";
+  const hasEndedBySchedule =
+    !isDraft &&
+    event.endsAt !== null &&
+    Date.parse(event.endsAt) <= Date.parse(event.serverNow);
 
   return (
-    <main className="flex flex-1 flex-col items-center justify-center px-6 py-24 text-center">
-      <div className="flex max-w-md flex-col items-center gap-4">
-        <div className="flex size-12 items-center justify-center rounded-2xl bg-primary/10 text-primary">
-          <Crown className="size-6" aria-hidden="true" />
-        </div>
-        <EventStatusBadge status={event.status} />
-        <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">
-          {event.name}
-        </h1>
-        <p className="text-base text-muted-foreground">{description}</p>
-        {!isDraft && event.endsAt ? (
-          <p className="text-xs text-muted-foreground" suppressHydrationWarning>
-            Ended {formatEventDateTime(event.endsAt)}
-          </p>
-        ) : null}
-      </div>
-    </main>
+    <CenteredStatusShell>
+      <EventStatusBadge status={event.status} />
+      <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">
+        {event.name}
+      </h1>
+      <p className="text-base text-muted-foreground">{description}</p>
+      {hasEndedBySchedule && event.endsAt ? (
+        <p className="text-xs text-muted-foreground" suppressHydrationWarning>
+          Ended {formatEventDateTime(event.endsAt)}
+        </p>
+      ) : null}
+    </CenteredStatusShell>
   );
 }
 
 function TitleSections({
   titles,
-  mode,
+  status,
 }: {
-  titles: SerializedPublicTitle[];
-  mode: "preview" | "open";
+  titles: PublicTitle[];
+  status: Extract<EventStatus, "scheduled" | "open">;
 }) {
   if (titles.length === 0) {
     return (
       <section className="rounded-2xl border border-dashed bg-muted/20 px-6 py-12 text-center">
         <p className="text-sm text-muted-foreground">
-          {mode === "preview"
+          {status === "scheduled"
             ? "Candidates have not been announced yet. Check back before voting opens."
-            : "No Titles with eligible Candidates are available for voting right now."}
+            : "No titles with eligible candidates are available for voting right now."}
         </p>
       </section>
     );
@@ -173,9 +174,7 @@ export function FeaturedEventView({
   return (
     <main className="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-8 px-4 py-8 sm:px-6 sm:py-12">
       <header className="flex flex-col items-center gap-4 text-center">
-        <div className="flex size-12 items-center justify-center rounded-2xl bg-primary/10 text-primary">
-          <Crown className="size-6" aria-hidden="true" />
-        </div>
+        <EventMark />
 
         <div className="flex flex-col items-center gap-2">
           <EventStatusBadge status={event.status} />
@@ -210,10 +209,7 @@ export function FeaturedEventView({
         ) : null}
       </header>
 
-      <TitleSections
-        titles={event.titles}
-        mode={isScheduled ? "preview" : "open"}
-      />
+      <TitleSections titles={event.titles} status={event.status} />
     </main>
   );
 }

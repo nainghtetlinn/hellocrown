@@ -29,13 +29,13 @@ export function VotingCountdown({
 
   useEffect(() => {
     hasRefreshedRef.current = false;
-    const clockOffsetMs = computeClockOffsetMs(serverNowIso, Date.now());
+    const clientNowMs = Date.now();
+    const clockOffsetMs = computeClockOffsetMs(serverNowIso, clientNowMs);
     const initialRemaining = getRemainingMs(
       targetIso,
-      Date.now(),
+      clientNowMs,
       clockOffsetMs,
     );
-    const shouldRefreshOnZero = initialRemaining > 0;
     setRemainingMs(initialRemaining);
 
     if (initialRemaining <= 0) {
@@ -47,7 +47,7 @@ export function VotingCountdown({
       setRemainingMs(next);
       if (next <= 0) {
         window.clearInterval(timer);
-        if (shouldRefreshOnZero && !hasRefreshedRef.current) {
+        if (!hasRefreshedRef.current) {
           hasRefreshedRef.current = true;
           router.refresh();
         }

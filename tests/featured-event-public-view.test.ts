@@ -42,6 +42,15 @@ describe("getFeaturedEventPublicView", () => {
     await ctx.close();
   });
 
+  function adminDeps() {
+    return {
+      db: ctx.db,
+      storage: ctx.storage,
+      session: adminSession(),
+      now: FIXED_NOW,
+    };
+  }
+
   it("returns null when no Featured Event is configured", async () => {
     await createEvent(
       { db: ctx.db, session: adminSession(), now: FIXED_NOW },
@@ -57,15 +66,10 @@ describe("getFeaturedEventPublicView", () => {
   });
 
   it("returns ordered Titles with only gender-matching Candidates and omits Titles with zero eligible Candidates", async () => {
-    const adminDeps = {
-      db: ctx.db,
-      storage: ctx.storage,
-      session: adminSession(),
-      now: FIXED_NOW,
-    };
+    const deps = adminDeps();
 
-    const otherEvent = await createEvent(adminDeps, { name: "Other Event" });
-    await createCandidate(adminDeps, {
+    const otherEvent = await createEvent(deps, { name: "Other Event" });
+    await createCandidate(deps, {
       eventId: otherEvent.id,
       name: "Other Male",
       rollNo: "O-1",
@@ -73,36 +77,36 @@ describe("getFeaturedEventPublicView", () => {
       photo: photo(),
     });
 
-    const featured = await createEvent(adminDeps, {
+    const featured = await createEvent(deps, {
       name: "2026-2027 Fresher Welcome",
       startsAt: new Date("2026-12-01T14:00:00.000Z"),
       endsAt: new Date("2026-12-01T16:00:00.000Z"),
     });
-    await setFeaturedEvent(adminDeps, { eventId: featured.id });
+    await setFeaturedEvent(deps, { eventId: featured.id });
 
-    const king = await createTitle(adminDeps, {
+    const king = await createTitle(deps, {
       eventId: featured.id,
       name: "King",
       gender: "male",
     });
-    const queen = await createTitle(adminDeps, {
+    const queen = await createTitle(deps, {
       eventId: featured.id,
       name: "Queen",
       gender: "female",
     });
-    const mrPopular = await createTitle(adminDeps, {
+    const mrPopular = await createTitle(deps, {
       eventId: featured.id,
       name: "Mr. Popular",
       gender: "male",
     });
 
-    await reorderTitles(adminDeps, {
+    await reorderTitles(deps, {
       eventId: featured.id,
       orderedIds: [mrPopular.id, queen.id, king.id],
     });
 
     const alice = await createCandidate(
-      { ...adminDeps, now: new Date("2026-12-01T12:00:01.000Z") },
+      { ...deps, now: new Date("2026-12-01T12:00:01.000Z") },
       {
         eventId: featured.id,
         name: "Alice",
@@ -112,7 +116,7 @@ describe("getFeaturedEventPublicView", () => {
       },
     );
     const bob = await createCandidate(
-      { ...adminDeps, now: new Date("2026-12-01T12:00:02.000Z") },
+      { ...deps, now: new Date("2026-12-01T12:00:02.000Z") },
       {
         eventId: featured.id,
         name: "Bob",
@@ -122,7 +126,7 @@ describe("getFeaturedEventPublicView", () => {
       },
     );
     const charlie = await createCandidate(
-      { ...adminDeps, now: new Date("2026-12-01T12:00:03.000Z") },
+      { ...deps, now: new Date("2026-12-01T12:00:03.000Z") },
       {
         eventId: featured.id,
         name: "Charlie",
@@ -177,22 +181,16 @@ describe("getFeaturedEventPublicView", () => {
       charlie.id,
     ]);
 
-    // Ensure private/tally/internal keys are absent at every level of the DTO
-    const eventKeys = Object.keys(view!);
-    for (const forbidden of [
-      "ballotCount",
-      "voteCount",
-      "voterIp",
-      "remainingVotes",
-      "remainingIpAllowance",
-      "manualState",
-      "hasOpenedVoting",
-      "isFeatured",
-      "createdAt",
-      "updatedAt",
-    ]) {
-      expect(eventKeys).not.toContain(forbidden);
-    }
+    // Ensure strict public allowlist at every level of the DTO
+    expect(Object.keys(view!).sort()).toEqual([
+      "endsAt",
+      "id",
+      "name",
+      "serverNow",
+      "startsAt",
+      "status",
+      "titles",
+    ]);
 
     for (const title of view!.titles) {
       expect(Object.keys(title).sort()).toEqual([
@@ -214,26 +212,24 @@ describe("getFeaturedEventPublicView", () => {
   });
 
   it("omits Titles with zero eligible Candidates even when the other gender has Candidates", async () => {
-    const adminDeps = {
-      db: ctx.db,
-      storage: ctx.storage,
-      session: adminSession(),
-      now: FIXED_NOW,
-    };
+    const deps = adminDeps();
 
-    const featured = await createEvent(adminDeps, { name: "Male Only So Far" });
-    await setFeaturedEvent(adminDeps, { eventId: featured.id });
-    await createTitle(adminDeps, {
+    const featured = await createEvent(deps, {
+      name: "Male Only So Far",
+      startsAt: new Date("2026-12-01T14:00:00.000Z"),
+    });
+    await setFeaturedEvent(deps, { eventId: featured.id });
+    await createTitle(deps, {
       eventId: featured.id,
       name: "King",
       gender: "male",
     });
-    await createTitle(adminDeps, {
+    await createTitle(deps, {
       eventId: featured.id,
       name: "Queen",
       gender: "female",
     });
-    await createCandidate(adminDeps, {
+    await createCandidate(deps, {
       eventId: featured.id,
       name: "Only Male",
       rollNo: "1CS-10",
@@ -249,58 +245,73 @@ describe("getFeaturedEventPublicView", () => {
     expect(view?.titles.map((t) => t.name)).toEqual(["King"]);
   });
 
-  it("reflects draft, scheduled, open, and closed statuses dynamically including manual toggles", async () => {
-    const adminDeps = {
+  it("reflects draft, scheduled, open, and closed statuses dynamically including manual toggles and omits titles when draft or closed", async () => {
+    const deps = adminDeps();
+
+    const draft = await createEvent(deps, { name: "Draft Event" });
+    await setFeaturedEvent(deps, { eventId: draft.id });
+    await createTitle(deps, {
+      eventId: draft.id,
+      name: "King",
+      gender: "male",
+    });
+    await createCandidate(deps, {
+      eventId: draft.id,
+      name: "Draft Candidate",
+      rollNo: "D-1",
+      gender: "male",
+      photo: photo(),
+    });
+
+    const draftView = await getFeaturedEventPublicView({
       db: ctx.db,
-      storage: ctx.storage,
-      session: adminSession(),
       now: FIXED_NOW,
-    };
+    });
+    expect(draftView?.status).toBe("draft");
+    expect(draftView?.titles).toEqual([]);
 
-    const draft = await createEvent(adminDeps, { name: "Draft Event" });
-    await setFeaturedEvent(adminDeps, { eventId: draft.id });
-
-    expect(
-      (await getFeaturedEventPublicView({ db: ctx.db, now: FIXED_NOW }))
-        ?.status,
-    ).toBe("draft");
-
-    const scheduled = await createEvent(adminDeps, {
+    const scheduled = await createEvent(deps, {
       name: "Scheduled Event",
       startsAt: new Date("2026-12-01T13:00:00.000Z"),
       endsAt: new Date("2026-12-01T15:00:00.000Z"),
     });
-    await setFeaturedEvent(adminDeps, { eventId: scheduled.id });
+    await setFeaturedEvent(deps, { eventId: scheduled.id });
+    await createTitle(deps, {
+      eventId: scheduled.id,
+      name: "King",
+      gender: "male",
+    });
+    await createCandidate(deps, {
+      eventId: scheduled.id,
+      name: "Scheduled Candidate",
+      rollNo: "S-1",
+      gender: "male",
+      photo: photo(),
+    });
 
-    expect(
-      (
-        await getFeaturedEventPublicView({
-          db: ctx.db,
-          now: new Date("2026-12-01T12:30:00.000Z"),
-        })
-      )?.status,
-    ).toBe("scheduled");
+    const scheduledView = await getFeaturedEventPublicView({
+      db: ctx.db,
+      now: new Date("2026-12-01T12:30:00.000Z"),
+    });
+    expect(scheduledView?.status).toBe("scheduled");
+    expect(scheduledView?.titles).toHaveLength(1);
 
-    expect(
-      (
-        await getFeaturedEventPublicView({
-          db: ctx.db,
-          now: new Date("2026-12-01T13:30:00.000Z"),
-        })
-      )?.status,
-    ).toBe("open");
+    const openView = await getFeaturedEventPublicView({
+      db: ctx.db,
+      now: new Date("2026-12-01T13:30:00.000Z"),
+    });
+    expect(openView?.status).toBe("open");
+    expect(openView?.titles).toHaveLength(1);
 
-    expect(
-      (
-        await getFeaturedEventPublicView({
-          db: ctx.db,
-          now: new Date("2026-12-01T15:00:00.000Z"),
-        })
-      )?.status,
-    ).toBe("closed");
+    const closedView = await getFeaturedEventPublicView({
+      db: ctx.db,
+      now: new Date("2026-12-01T15:00:00.000Z"),
+    });
+    expect(closedView?.status).toBe("closed");
+    expect(closedView?.titles).toEqual([]);
 
     // Manual override ON opens immediately even before startsAt
-    await toggleEventVoting(adminDeps, {
+    await toggleEventVoting(deps, {
       id: scheduled.id,
       manualState: "open",
     });
@@ -314,17 +325,15 @@ describe("getFeaturedEventPublicView", () => {
     ).toBe("open");
 
     // Manual override OFF closes immediately even inside the scheduled window
-    await toggleEventVoting(adminDeps, {
+    await toggleEventVoting(deps, {
       id: scheduled.id,
       manualState: "closed",
     });
-    expect(
-      (
-        await getFeaturedEventPublicView({
-          db: ctx.db,
-          now: new Date("2026-12-01T13:30:00.000Z"),
-        })
-      )?.status,
-    ).toBe("closed");
+    const manuallyClosedView = await getFeaturedEventPublicView({
+      db: ctx.db,
+      now: new Date("2026-12-01T13:30:00.000Z"),
+    });
+    expect(manuallyClosedView?.status).toBe("closed");
+    expect(manuallyClosedView?.titles).toEqual([]);
   });
 });

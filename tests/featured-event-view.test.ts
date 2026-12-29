@@ -94,11 +94,24 @@ describe("FeaturedEventView", () => {
     expect(draftHtml).not.toContain("Voting opens in");
     expect(draftHtml).not.toContain("<button");
 
-    const closedHtml = render({ ...BASE_EVENT, status: "closed" });
+    const closedHtml = render({
+      ...BASE_EVENT,
+      status: "closed",
+      serverNow: "2026-12-01T16:30:00.000Z",
+    });
     expect(closedHtml).toContain("Voting is closed");
+    expect(closedHtml).toContain("Ended ");
     expect(closedHtml).not.toContain("Bob");
     expect(closedHtml).not.toContain("Voting closes in");
     expect(closedHtml).not.toContain("<button");
+
+    const manuallyClosedEarlyHtml = render({
+      ...BASE_EVENT,
+      status: "closed",
+      serverNow: "2026-12-01T15:00:00.000Z",
+    });
+    expect(manuallyClosedEarlyHtml).toContain("Voting is closed");
+    expect(manuallyClosedEarlyHtml).not.toContain("Ended ");
   });
 
   it("shows a helpful empty message when there are no eligible Titles", () => {
@@ -115,7 +128,7 @@ describe("FeaturedEventView", () => {
       titles: [],
     });
     expect(openEmpty).toContain(
-      "No Titles with eligible Candidates are available",
+      "No titles with eligible candidates are available",
     );
   });
 });

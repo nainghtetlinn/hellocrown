@@ -22,21 +22,7 @@ async function FeaturedEventContent() {
         endsAt: featured.endsAt ? featured.endsAt.toISOString() : null,
         status: featured.status,
         serverNow: featured.serverNow.toISOString(),
-        titles:
-          featured.status === "scheduled" || featured.status === "open"
-            ? featured.titles.map((title) => ({
-                id: title.id,
-                name: title.name,
-                gender: title.gender,
-                sortOrder: title.sortOrder,
-                candidates: title.candidates.map((candidate) => ({
-                  id: candidate.id,
-                  name: candidate.name,
-                  rollNo: candidate.rollNo,
-                  photoUrl: candidate.photoUrl,
-                })),
-              }))
-            : [],
+        titles: featured.titles,
       }
     : null;
 

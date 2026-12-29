@@ -574,6 +574,27 @@ export async function getFeaturedEventPublicView(
     return null;
   }
 
+  const status = resolveEventStatus(
+    {
+      startsAt: eventRow.startsAt,
+      endsAt: eventRow.endsAt,
+      manualState: eventRow.manualState,
+    },
+    now,
+  );
+
+  if (status === "draft" || status === "closed") {
+    return {
+      id: eventRow.id,
+      name: eventRow.name,
+      startsAt: eventRow.startsAt,
+      endsAt: eventRow.endsAt,
+      status,
+      serverNow: now,
+      titles: [],
+    };
+  }
+
   const [titleRows, candidateRows] = await Promise.all([
     deps.db
       .select({
@@ -631,14 +652,7 @@ export async function getFeaturedEventPublicView(
     name: eventRow.name,
     startsAt: eventRow.startsAt,
     endsAt: eventRow.endsAt,
-    status: resolveEventStatus(
-      {
-        startsAt: eventRow.startsAt,
-        endsAt: eventRow.endsAt,
-        manualState: eventRow.manualState,
-      },
-      now,
-    ),
+    status,
     serverNow: now,
     titles: publicTitles,
   };
