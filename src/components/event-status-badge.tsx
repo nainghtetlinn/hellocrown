@@ -56,47 +56,47 @@ export function EventManualOverrideBadge({
   showScheduleLabel?: boolean;
   className?: string;
 }) {
+  let config: { label: string; className: string } | null = null;
+
   if (manualState === null) {
-    if (!showScheduleLabel) return null;
-    return (
-      <span
-        className={cn(
-          "inline-flex items-center rounded-full border border-border bg-background px-2.5 py-0.5 text-xs font-medium text-muted-foreground",
-          className,
-        )}
-      >
-        Following schedule
-      </span>
-    );
+    if (showScheduleLabel) {
+      config = {
+        label: "Following schedule",
+        className: "border-border bg-background text-muted-foreground",
+      };
+    }
+  } else if (manualState === "open") {
+    const expiredByEndTime = status === "closed";
+    config = expiredByEndTime
+      ? {
+          label: "Manual override: ON (end time passed)",
+          className:
+            "border-amber-500/30 bg-amber-500/10 text-amber-800 dark:text-amber-300",
+        }
+      : {
+          label: "Manual override: ON",
+          className:
+            "border-sky-500/30 bg-sky-500/10 text-sky-800 dark:text-sky-300",
+        };
+  } else {
+    config = {
+      label: "Manual override: OFF",
+      className:
+        "border-amber-500/30 bg-amber-500/10 text-amber-800 dark:text-amber-300",
+    };
   }
 
-  if (manualState === "open") {
-    const expiredByEndTime = status === "closed";
-    return (
-      <span
-        className={cn(
-          "inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-medium",
-          expiredByEndTime
-            ? "border-amber-500/30 bg-amber-500/10 text-amber-800 dark:text-amber-300"
-            : "border-sky-500/30 bg-sky-500/10 text-sky-800 dark:text-sky-300",
-          className,
-        )}
-      >
-        {expiredByEndTime
-          ? "Manual override: ON (end time passed)"
-          : "Manual override: ON"}
-      </span>
-    );
-  }
+  if (!config) return null;
 
   return (
     <span
       className={cn(
-        "inline-flex items-center rounded-full border border-amber-500/30 bg-amber-500/10 px-2.5 py-0.5 text-xs font-medium text-amber-800 dark:text-amber-300",
+        "inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-medium",
+        config.className,
         className,
       )}
     >
-      Manual override: OFF
+      {config.label}
     </span>
   );
 }

@@ -98,7 +98,6 @@ export async function renameEventAction(input: {
       { db: getDb(), session },
       { id: input.id, name: input.name },
     );
-    revalidatePath(`/admin/events/${input.id}`);
     return {};
   });
 }
@@ -109,31 +108,21 @@ export async function updateEventScheduleAction(input: {
   endsAt: string | null;
 }): Promise<
   ActionResult<{
-    startsAt: string | null;
-    endsAt: string | null;
     status: EventStatus;
-    isRosterLocked: boolean;
+    endsAt: string | null;
   }>
 > {
   return runAdminEventAction(async (session) => {
-    const startsAt =
-      input.startsAt === undefined
-        ? undefined
-        : parseOptionalIsoDate(input.startsAt, "Start time");
-    const endsAt =
-      input.endsAt === undefined
-        ? undefined
-        : parseOptionalIsoDate(input.endsAt, "End time");
+    const startsAt = parseOptionalIsoDate(input.startsAt, "Start time");
+    const endsAt = parseOptionalIsoDate(input.endsAt, "End time");
     const updated = await updateEvent(
       { db: getDb(), session },
       { id: input.id, startsAt, endsAt },
     );
     revalidatePath(`/admin/events/${input.id}`);
     return {
-      startsAt: updated.startsAt ? updated.startsAt.toISOString() : null,
-      endsAt: updated.endsAt ? updated.endsAt.toISOString() : null,
       status: updated.status,
-      isRosterLocked: updated.isRosterLocked,
+      endsAt: updated.endsAt ? updated.endsAt.toISOString() : null,
     };
   });
 }
@@ -143,10 +132,7 @@ export async function toggleEventVotingAction(input: {
   manualState: Exclude<EventManualState, null>;
 }): Promise<
   ActionResult<{
-    manualState: Exclude<EventManualState, null>;
-    hasOpenedVoting: boolean;
     status: EventStatus;
-    isRosterLocked: boolean;
     endsAt: string | null;
   }>
 > {
@@ -157,10 +143,7 @@ export async function toggleEventVotingAction(input: {
     );
     revalidatePath(`/admin/events/${input.id}`);
     return {
-      manualState: updated.manualState ?? input.manualState,
-      hasOpenedVoting: updated.hasOpenedVoting,
       status: updated.status,
-      isRosterLocked: updated.isRosterLocked,
       endsAt: updated.endsAt ? updated.endsAt.toISOString() : null,
     };
   });

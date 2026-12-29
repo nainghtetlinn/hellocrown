@@ -97,6 +97,21 @@ function assertValidEventId(id: string): void {
   }
 }
 
+function shouldLatchVotingOpened(row: EventRow, now: Date): boolean {
+  return (
+    row.hasOpenedVoting ||
+    isRosterLocked(
+      {
+        startsAt: row.startsAt,
+        endsAt: row.endsAt,
+        manualState: row.manualState,
+        hasOpenedVoting: row.hasOpenedVoting,
+      },
+      now,
+    )
+  );
+}
+
 export function toAdminEventSummary(
   row: EventRow,
   now: Date,
@@ -327,6 +342,7 @@ export async function updateEvent(
         name: nextName,
         startsAt: nextStartsAt,
         endsAt: nextEndsAt,
+        hasOpenedVoting: shouldLatchVotingOpened(existing, now),
         updatedAt: now,
       })
       .where(eq(events.id, input.id))
@@ -380,7 +396,7 @@ export async function toggleEventVoting(
       .update(events)
       .set({
         manualState: input.manualState,
-        hasOpenedVoting: isOpening ? true : existing.hasOpenedVoting,
+        hasOpenedVoting: isOpening || shouldLatchVotingOpened(existing, now),
         endsAt: nextEndsAt,
         updatedAt: now,
       })

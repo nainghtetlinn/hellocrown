@@ -18,6 +18,11 @@ import { GenderBadge } from "@/components/gender-badge";
 import { GenderSelect } from "@/components/gender-select";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import {
+  formatEventDateTime,
+  localDateTimeInputToIso,
+  validateScheduleWindowInputs,
+} from "@/lib/events/datetime";
 import type { AdminEventSummary } from "@/lib/events/service";
 import {
   type Gender,
@@ -41,21 +46,6 @@ export type SerializedAdminEvent = Omit<
   createdAt: string;
   updatedAt: string;
 };
-
-function formatDateTime(iso: string): string {
-  return new Intl.DateTimeFormat(undefined, {
-    dateStyle: "medium",
-    timeStyle: "short",
-  }).format(new Date(iso));
-}
-
-function toOptionalIso(localDateTime: string): string | null {
-  const trimmed = localDateTime.trim();
-  if (trimmed === "") return null;
-  const parsed = new Date(trimmed);
-  if (Number.isNaN(parsed.getTime())) return null;
-  return parsed.toISOString();
-}
 
 function DeleteEventDialog({
   event,
@@ -264,19 +254,17 @@ export function EventsManager({
       return;
     }
 
-    const startsIso = toOptionalIso(newStartsAt);
-    const endsIso = toOptionalIso(newEndsAt);
+    const startsIso = localDateTimeInputToIso(newStartsAt);
+    const endsIso = localDateTimeInputToIso(newEndsAt);
 
-    if (newStartsAt.trim() && !startsIso) {
-      setCreateError("Start time must be a valid date.");
-      return;
-    }
-    if (newEndsAt.trim() && !endsIso) {
-      setCreateError("End time must be a valid date.");
-      return;
-    }
-    if (startsIso && endsIso && new Date(endsIso) <= new Date(startsIso)) {
-      setCreateError("End time must be after start time.");
+    const windowError = validateScheduleWindowInputs(
+      newStartsAt,
+      newEndsAt,
+      startsIso,
+      endsIso,
+    );
+    if (windowError) {
+      setCreateError(windowError);
       return;
     }
     if (customTitleName.trim()) {
@@ -650,11 +638,11 @@ export function EventsManager({
                             aria-hidden="true"
                           />
                           {event.startsAt
-                            ? `Starts ${formatDateTime(event.startsAt)}`
+                            ? `Starts ${formatEventDateTime(event.startsAt)}`
                             : "No start time"}
                           {" · "}
                           {event.endsAt
-                            ? `Ends ${formatDateTime(event.endsAt)}`
+                            ? `Ends ${formatEventDateTime(event.endsAt)}`
                             : "No end time"}
                         </span>
                       ) : (

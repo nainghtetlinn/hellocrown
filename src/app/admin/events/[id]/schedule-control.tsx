@@ -9,6 +9,12 @@ import {
 } from "@/components/event-status-badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import {
+  formatEventDateTime,
+  isoToLocalDateTimeInput,
+  localDateTimeInputToIso,
+  validateScheduleWindowInputs,
+} from "@/lib/events/datetime";
 import type { EventManualState, EventStatus } from "@/lib/events/state-machine";
 import { toggleEventVotingAction, updateEventScheduleAction } from "../actions";
 
@@ -17,36 +23,10 @@ export type SerializedScheduleEvent = {
   startsAt: string | null;
   endsAt: string | null;
   manualState: EventManualState;
-  hasOpenedVoting: boolean;
   status: EventStatus;
-  isRosterLocked: boolean;
 };
 
-function pad2(n: number): string {
-  return String(n).padStart(2, "0");
-}
-
-function isoToLocalDateTimeInput(iso: string | null): string {
-  if (!iso) return "";
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return "";
-  return `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}T${pad2(date.getHours())}:${pad2(date.getMinutes())}`;
-}
-
-function localDateTimeInputToIso(value: string): string | null {
-  const trimmed = value.trim();
-  if (trimmed === "") return null;
-  const parsed = new Date(trimmed);
-  if (Number.isNaN(parsed.getTime())) return null;
-  return parsed.toISOString();
-}
-
-function formatDateTime(iso: string): string {
-  return new Intl.DateTimeFormat(undefined, {
-    dateStyle: "medium",
-    timeStyle: "short",
-  }).format(new Date(iso));
-}
+type ToggleTarget = Exclude<EventManualState, null>;
 
 function describeEffectiveWindow(event: SerializedScheduleEvent): string {
   if (event.manualState === "closed") {
@@ -54,27 +34,72 @@ function describeEffectiveWindow(event: SerializedScheduleEvent): string {
   }
   if (event.manualState === "open") {
     if (event.status === "closed" && event.endsAt) {
-      return `Voting closed automatically when the end time (${formatDateTime(event.endsAt)}) passed. Turn voting ON to clear it and reopen immediately, or set a future end time.`;
+      return `Voting closed automatically when the end time (${formatEventDateTime(event.endsAt)}) passed. Turn voting ON to clear it and reopen immediately, or set a future end time.`;
     }
     if (event.endsAt) {
-      return `Voting is manually turned ON and will automatically close at ${formatDateTime(event.endsAt)}.`;
+      return `Voting is manually turned ON and will automatically close at ${formatEventDateTime(event.endsAt)}.`;
     }
     return "Voting is manually turned ON and will stay open until you turn it OFF or set a future end time.";
   }
   if (event.status === "scheduled" && event.startsAt) {
     return event.endsAt
-      ? `Voting opens automatically at ${formatDateTime(event.startsAt)} and closes at ${formatDateTime(event.endsAt)}.`
-      : `Voting opens automatically at ${formatDateTime(event.startsAt)}.`;
+      ? `Voting opens automatically at ${formatEventDateTime(event.startsAt)} and closes at ${formatEventDateTime(event.endsAt)}.`
+      : `Voting opens automatically at ${formatEventDateTime(event.startsAt)}.`;
   }
   if (event.status === "open") {
     return event.endsAt
-      ? `Voting is open on schedule and will automatically close at ${formatDateTime(event.endsAt)}.`
+      ? `Voting is open on schedule and will automatically close at ${formatEventDateTime(event.endsAt)}.`
       : "Voting is open on schedule with no end time set.";
   }
   if (event.status === "closed" && event.endsAt) {
-    return `The scheduled voting window ended at ${formatDateTime(event.endsAt)}.`;
+    return `The scheduled voting window ended at ${formatEventDateTime(event.endsAt)}.`;
   }
   return "No start time is configured yet. Set a schedule below or turn voting ON manually.";
+}
+
+function ScheduleDateField({
+  id,
+  name,
+  label,
+  value,
+  disabled,
+  onChange,
+}: {
+  id: string;
+  name: string;
+  label: string;
+  value: string;
+  disabled: boolean;
+  onChange: (next: string) => void;
+}) {
+  return (
+    <div className="flex flex-col gap-1.5">
+      <div className="flex items-center justify-between gap-2">
+        <label htmlFor={id} className="text-sm font-medium">
+          {label} <span className="text-muted-foreground">(opt.)</span>
+        </label>
+        {value ? (
+          <button
+            type="button"
+            disabled={disabled}
+            onClick={() => onChange("")}
+            className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground disabled:pointer-events-none disabled:opacity-50"
+          >
+            <X className="size-3" aria-hidden="true" />
+            Clear
+          </button>
+        ) : null}
+      </div>
+      <Input
+        id={id}
+        name={name}
+        type="datetime-local"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        disabled={disabled}
+      />
+    </div>
+  );
 }
 
 export function ScheduleControl({ event }: { event: SerializedScheduleEvent }) {
@@ -89,29 +114,37 @@ export function ScheduleControl({ event }: { event: SerializedScheduleEvent }) {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [isSavingSchedule, setIsSavingSchedule] = useState(false);
-  const [pendingToggle, setPendingToggle] = useState<"open" | "closed" | null>(
-    null,
-  );
+  const [pendingToggle, setPendingToggle] = useState<EventManualState>(null);
 
   useEffect(() => {
     const nextStarts = isoToLocalDateTimeInput(event.startsAt);
-    const nextEnds = isoToLocalDateTimeInput(event.endsAt);
     setStartsInput(nextStarts);
-    setEndsInput(nextEnds);
     setSyncedStartsLocal(nextStarts);
+  }, [event.startsAt]);
+
+  useEffect(() => {
+    const nextEnds = isoToLocalDateTimeInput(event.endsAt);
+    setEndsInput(nextEnds);
     setSyncedEndsLocal(nextEnds);
+  }, [event.endsAt]);
+
+  useEffect(() => {
     setIsEndsAtPast(
-      event.endsAt !== null && new Date(event.endsAt).getTime() <= Date.now(),
+      event.endsAt !== null &&
+        ((event.manualState === "open" && event.status === "closed") ||
+          new Date(event.endsAt).getTime() <= Date.now()),
     );
-  }, [event.startsAt, event.endsAt]);
+  }, [event.endsAt, event.manualState, event.status]);
 
   const isBusy = isSavingSchedule || pendingToggle !== null;
   const hasUnsavedChanges =
     startsInput !== syncedStartsLocal || endsInput !== syncedEndsLocal;
+  const isManuallyOpenAndActive =
+    event.manualState === "open" && event.status === "open";
   const willClearExpiredEnd =
     event.status !== "open" && event.endsAt !== null && isEndsAtPast;
 
-  async function handleToggle(targetState: "open" | "closed") {
+  async function handleToggle(targetState: ToggleTarget) {
     setError(null);
     setNotice(null);
     setPendingToggle(targetState);
@@ -129,13 +162,11 @@ export function ScheduleControl({ event }: { event: SerializedScheduleEvent }) {
       }
 
       if (targetState === "open") {
-        if (hadEndsAt && result.endsAt === null) {
-          setNotice(
-            "Voting is now ON. The expired end time was cleared so voting stays open immediately.",
-          );
-        } else {
-          setNotice("Voting is now ON.");
-        }
+        setNotice(
+          hadEndsAt && result.endsAt === null
+            ? "Voting is now ON. The expired end time was cleared so voting stays open immediately."
+            : "Voting is now ON.",
+        );
       } else {
         setNotice(
           "Voting is now OFF. It will stay closed until you turn voting ON again.",
@@ -163,16 +194,14 @@ export function ScheduleControl({ event }: { event: SerializedScheduleEvent }) {
         ? event.endsAt
         : localDateTimeInputToIso(endsInput);
 
-    if (startsInput.trim() && !startsIso) {
-      setError("Start time must be a valid date.");
-      return;
-    }
-    if (endsInput.trim() && !endsIso) {
-      setError("End time must be a valid date.");
-      return;
-    }
-    if (startsIso && endsIso && new Date(endsIso) <= new Date(startsIso)) {
-      setError("End time must be after start time.");
+    const validationError = validateScheduleWindowInputs(
+      startsInput,
+      endsInput,
+      startsIso,
+      endsIso,
+    );
+    if (validationError) {
+      setError(validationError);
       return;
     }
 
@@ -255,7 +284,7 @@ export function ScheduleControl({ event }: { event: SerializedScheduleEvent }) {
         <div className="flex flex-wrap items-center gap-2">
           <Button
             type="button"
-            disabled={isBusy || event.status === "open"}
+            disabled={isBusy || isManuallyOpenAndActive}
             onClick={() => handleToggle("open")}
           >
             <Play aria-hidden="true" />
@@ -275,62 +304,22 @@ export function ScheduleControl({ event }: { event: SerializedScheduleEvent }) {
 
       <form onSubmit={handleSaveSchedule} className="flex flex-col gap-4">
         <div className="grid gap-4 sm:grid-cols-2">
-          <div className="flex flex-col gap-1.5">
-            <div className="flex items-center justify-between gap-2">
-              <label
-                htmlFor="schedule-starts-at"
-                className="text-sm font-medium"
-              >
-                Start time <span className="text-muted-foreground">(opt.)</span>
-              </label>
-              {startsInput ? (
-                <button
-                  type="button"
-                  disabled={isBusy}
-                  onClick={() => setStartsInput("")}
-                  className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground disabled:pointer-events-none disabled:opacity-50"
-                >
-                  <X className="size-3" aria-hidden="true" />
-                  Clear
-                </button>
-              ) : null}
-            </div>
-            <Input
-              id="schedule-starts-at"
-              name="startsAt"
-              type="datetime-local"
-              value={startsInput}
-              onChange={(e) => setStartsInput(e.target.value)}
-              disabled={isBusy}
-            />
-          </div>
-
-          <div className="flex flex-col gap-1.5">
-            <div className="flex items-center justify-between gap-2">
-              <label htmlFor="schedule-ends-at" className="text-sm font-medium">
-                End time <span className="text-muted-foreground">(opt.)</span>
-              </label>
-              {endsInput ? (
-                <button
-                  type="button"
-                  disabled={isBusy}
-                  onClick={() => setEndsInput("")}
-                  className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground disabled:pointer-events-none disabled:opacity-50"
-                >
-                  <X className="size-3" aria-hidden="true" />
-                  Clear
-                </button>
-              ) : null}
-            </div>
-            <Input
-              id="schedule-ends-at"
-              name="endsAt"
-              type="datetime-local"
-              value={endsInput}
-              onChange={(e) => setEndsInput(e.target.value)}
-              disabled={isBusy}
-            />
-          </div>
+          <ScheduleDateField
+            id="schedule-starts-at"
+            name="startsAt"
+            label="Start time"
+            value={startsInput}
+            disabled={isBusy}
+            onChange={setStartsInput}
+          />
+          <ScheduleDateField
+            id="schedule-ends-at"
+            name="endsAt"
+            label="End time"
+            value={endsInput}
+            disabled={isBusy}
+            onChange={setEndsInput}
+          />
         </div>
 
         {event.manualState === "closed" ? (

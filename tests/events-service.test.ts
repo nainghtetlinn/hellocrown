@@ -392,9 +392,22 @@ describe("events service", () => {
     const cleared = await updateEvent(deps, { id: event.id, endsAt: null });
     expect(cleared.endsAt).toBeNull();
     expect(cleared.status).toBe("open");
+
+    // Clearing startsAt is also supported
+    const withStart = await updateEvent(deps, {
+      id: event.id,
+      startsAt: new Date("2026-12-01T11:00:00.000Z"),
+    });
+    expect(withStart.startsAt).toEqual(new Date("2026-12-01T11:00:00.000Z"));
+    const clearedStart = await updateEvent(deps, {
+      id: event.id,
+      startsAt: null,
+    });
+    expect(clearedStart.startsAt).toBeNull();
+    expect(clearedStart.status).toBe("open");
   });
 
-  it("keeps voting closed when manually toggled OFF during an active window or after updating endsAt", async () => {
+  it("keeps voting closed when manually toggled OFF during an active window and latches permanent roster lock", async () => {
     const deps = { db: ctx.db, session: adminSession(), now: FIXED_NOW };
     const startsAt = new Date("2026-12-01T10:00:00.000Z");
     const endsAt = new Date("2026-12-01T16:00:00.000Z");
@@ -405,6 +418,7 @@ describe("events service", () => {
       endsAt,
     });
     expect(event.status).toBe("open");
+    expect(event.isRosterLocked).toBe(true);
 
     const paused = await toggleEventVoting(deps, {
       id: event.id,
@@ -412,6 +426,8 @@ describe("events service", () => {
     });
     expect(paused.manualState).toBe("closed");
     expect(paused.status).toBe("closed");
+    expect(paused.hasOpenedVoting).toBe(true);
+    expect(paused.isRosterLocked).toBe(true);
 
     const extended = await updateEvent(deps, {
       id: event.id,
@@ -462,5 +478,23 @@ describe("events service", () => {
         manualState: "invalid" as "open",
       }),
     ).rejects.toMatchObject({ code: "VALIDATION_ERROR", status: 400 });
+  });
+
+  it("latches hasOpenedVoting when moving startsAt back to the future after an event already opened on schedule", async () => {
+    const deps = { db: ctx.db, session: adminSession(), now: FIXED_NOW };
+    const event = await createEvent(deps, {
+      name: "Already Started Event",
+      startsAt: new Date("2026-12-01T10:00:00.000Z"),
+    });
+    expect(event.status).toBe("open");
+    expect(event.isRosterLocked).toBe(true);
+
+    const rescheduled = await updateEvent(deps, {
+      id: event.id,
+      startsAt: new Date("2026-12-10T10:00:00.000Z"),
+    });
+    expect(rescheduled.status).toBe("scheduled");
+    expect(rescheduled.hasOpenedVoting).toBe(true);
+    expect(rescheduled.isRosterLocked).toBe(true);
   });
 });

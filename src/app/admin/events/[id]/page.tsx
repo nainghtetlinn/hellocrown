@@ -138,9 +138,7 @@ async function EventDetailContent({
             startsAt: event.startsAt ? event.startsAt.toISOString() : null,
             endsAt: event.endsAt ? event.endsAt.toISOString() : null,
             manualState: event.manualState,
-            hasOpenedVoting: event.hasOpenedVoting,
             status: event.status,
-            isRosterLocked: event.isRosterLocked,
           }}
         />
 
