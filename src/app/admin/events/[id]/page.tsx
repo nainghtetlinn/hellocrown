@@ -1,8 +1,11 @@
-import { ArrowLeft, Crown, ShieldAlert, Star } from "lucide-react";
+import { ArrowLeft, Crown, Lock, ShieldAlert, Star } from "lucide-react";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
-import { EventStatusBadge } from "@/components/event-status-badge";
+import {
+  EventManualOverrideBadge,
+  EventStatusBadge,
+} from "@/components/event-status-badge";
 import { getDb } from "@/db";
 import { isAdminSession } from "@/lib/auth/admin-guard";
 import { getServerSession } from "@/lib/auth/session";
@@ -12,6 +15,7 @@ import { EventError, getEventById } from "@/lib/events/service";
 import { listTitles } from "@/lib/titles/service";
 import { SignOutButton } from "../../sign-out-button";
 import { CandidatesManager } from "./candidates-manager";
+import { ScheduleControl } from "./schedule-control";
 import { TitlesManager } from "./titles-manager";
 
 async function EventDetailContent({
@@ -99,6 +103,10 @@ async function EventDetailContent({
               {event.name}
             </h1>
             <EventStatusBadge status={event.status} />
+            <EventManualOverrideBadge
+              manualState={event.manualState}
+              status={event.status}
+            />
             {event.isFeatured ? (
               <span className="inline-flex items-center gap-1 rounded-full border border-primary/30 bg-primary/10 px-2.5 py-0.5 text-xs font-medium text-primary">
                 <Star className="size-3 fill-current" aria-hidden="true" />
@@ -107,6 +115,34 @@ async function EventDetailContent({
             ) : null}
           </div>
         </div>
+
+        {event.isRosterLocked ? (
+          <output className="flex items-start gap-3 rounded-2xl border border-amber-500/30 bg-amber-500/10 p-4 text-sm text-amber-900 dark:text-amber-200">
+            <Lock className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+            <div>
+              <p className="font-medium">
+                Candidates and Titles are permanently locked
+              </p>
+              <p className="mt-0.5 text-amber-800/90 dark:text-amber-200/90">
+                Voting has already opened (or started) for this event, so
+                Candidates and Titles can no longer be added, edited, reordered,
+                or deleted — even if voting is currently toggled off.
+              </p>
+            </div>
+          </output>
+        ) : null}
+
+        <ScheduleControl
+          event={{
+            id: event.id,
+            startsAt: event.startsAt ? event.startsAt.toISOString() : null,
+            endsAt: event.endsAt ? event.endsAt.toISOString() : null,
+            manualState: event.manualState,
+            hasOpenedVoting: event.hasOpenedVoting,
+            status: event.status,
+            isRosterLocked: event.isRosterLocked,
+          }}
+        />
 
         <TitlesManager
           eventId={event.id}

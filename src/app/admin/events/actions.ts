@@ -9,8 +9,10 @@ import {
   deleteEvent,
   EventError,
   setFeaturedEvent,
+  toggleEventVoting,
   updateEvent,
 } from "@/lib/events/service";
+import type { EventManualState, EventStatus } from "@/lib/events/state-machine";
 import { getLazyObjectStorage } from "@/lib/storage/neon-s3";
 
 export type ActionFailure = {
@@ -96,7 +98,71 @@ export async function renameEventAction(input: {
       { db: getDb(), session },
       { id: input.id, name: input.name },
     );
+    revalidatePath(`/admin/events/${input.id}`);
     return {};
+  });
+}
+
+export async function updateEventScheduleAction(input: {
+  id: string;
+  startsAt: string | null;
+  endsAt: string | null;
+}): Promise<
+  ActionResult<{
+    startsAt: string | null;
+    endsAt: string | null;
+    status: EventStatus;
+    isRosterLocked: boolean;
+  }>
+> {
+  return runAdminEventAction(async (session) => {
+    const startsAt =
+      input.startsAt === undefined
+        ? undefined
+        : parseOptionalIsoDate(input.startsAt, "Start time");
+    const endsAt =
+      input.endsAt === undefined
+        ? undefined
+        : parseOptionalIsoDate(input.endsAt, "End time");
+    const updated = await updateEvent(
+      { db: getDb(), session },
+      { id: input.id, startsAt, endsAt },
+    );
+    revalidatePath(`/admin/events/${input.id}`);
+    return {
+      startsAt: updated.startsAt ? updated.startsAt.toISOString() : null,
+      endsAt: updated.endsAt ? updated.endsAt.toISOString() : null,
+      status: updated.status,
+      isRosterLocked: updated.isRosterLocked,
+    };
+  });
+}
+
+export async function toggleEventVotingAction(input: {
+  id: string;
+  manualState: Exclude<EventManualState, null>;
+}): Promise<
+  ActionResult<{
+    manualState: Exclude<EventManualState, null>;
+    hasOpenedVoting: boolean;
+    status: EventStatus;
+    isRosterLocked: boolean;
+    endsAt: string | null;
+  }>
+> {
+  return runAdminEventAction(async (session) => {
+    const updated = await toggleEventVoting(
+      { db: getDb(), session },
+      { id: input.id, manualState: input.manualState },
+    );
+    revalidatePath(`/admin/events/${input.id}`);
+    return {
+      manualState: updated.manualState ?? input.manualState,
+      hasOpenedVoting: updated.hasOpenedVoting,
+      status: updated.status,
+      isRosterLocked: updated.isRosterLocked,
+      endsAt: updated.endsAt ? updated.endsAt.toISOString() : null,
+    };
   });
 }
 

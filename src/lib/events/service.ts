@@ -340,6 +340,61 @@ export async function updateEvent(
   });
 }
 
+export async function toggleEventVoting(
+  deps: EventDeps,
+  input: {
+    id: string;
+    manualState: Exclude<EventManualState, null>;
+  },
+): Promise<AdminEventSummary> {
+  requireAdmin(deps.session);
+  const now = deps.now ?? new Date();
+  assertValidEventId(input.id);
+
+  if (input.manualState !== "open" && input.manualState !== "closed") {
+    throw new EventError(
+      "VALIDATION_ERROR",
+      "Manual voting state must be either open or closed",
+    );
+  }
+
+  return await deps.db.transaction(async (tx) => {
+    const [existing] = await tx
+      .select()
+      .from(events)
+      .where(eq(events.id, input.id))
+      .for("update")
+      .limit(1);
+
+    if (!existing) {
+      throw new EventError("NOT_FOUND", "Event not found");
+    }
+
+    const isOpening = input.manualState === "open";
+    const nextEndsAt =
+      isOpening && existing.endsAt !== null && existing.endsAt <= now
+        ? null
+        : existing.endsAt;
+
+    const [updated] = await tx
+      .update(events)
+      .set({
+        manualState: input.manualState,
+        hasOpenedVoting: isOpening ? true : existing.hasOpenedVoting,
+        endsAt: nextEndsAt,
+        updatedAt: now,
+      })
+      .where(eq(events.id, input.id))
+      .returning();
+
+    if (!updated) {
+      throw new EventError("NOT_FOUND", "Event not found");
+    }
+
+    return toAdminEventSummary(updated, now);
+  });
+}
+
 export async function setFeaturedEvent(
   deps: EventDeps,
   input: { eventId: string | null },

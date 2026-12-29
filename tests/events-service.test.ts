@@ -9,6 +9,7 @@ import {
   getFeaturedEventSummary,
   listEvents,
   setFeaturedEvent,
+  toggleEventVoting,
   updateEvent,
 } from "@/lib/events/service";
 import {
@@ -57,6 +58,14 @@ describe("events service", () => {
         () => getEventById(deps, { id: fakeId }),
         () => createEvent(deps, { name: "2026 Fresher Welcome" }),
         () => updateEvent(deps, { id: fakeId, name: "Renamed" }),
+        () =>
+          updateEvent(deps, {
+            id: fakeId,
+            startsAt: new Date("2026-12-02T10:00:00.000Z"),
+            endsAt: new Date("2026-12-02T12:00:00.000Z"),
+          }),
+        () => toggleEventVoting(deps, { id: fakeId, manualState: "open" }),
+        () => toggleEventVoting(deps, { id: fakeId, manualState: "closed" }),
         () => setFeaturedEvent(deps, { eventId: fakeId }),
         () => deleteEvent(deps, { id: fakeId }),
       ]) {
@@ -275,5 +284,183 @@ describe("events service", () => {
     ).toBeNull();
     const remaining = await listEvents(deps);
     expect(remaining.map((e) => e.id)).toEqual([other.id]);
+  });
+
+  it("toggles voting ON before startsAt and permanently latches hasOpenedVoting", async () => {
+    const deps = { db: ctx.db, session: adminSession(), now: FIXED_NOW };
+    const startsAt = new Date("2026-12-05T10:00:00.000Z");
+    const endsAt = new Date("2026-12-05T18:00:00.000Z");
+
+    const event = await createEvent(deps, {
+      name: "Scheduled Gala",
+      startsAt,
+      endsAt,
+    });
+    expect(event.status).toBe("scheduled");
+    expect(event.manualState).toBeNull();
+    expect(event.hasOpenedVoting).toBe(false);
+    expect(event.isRosterLocked).toBe(false);
+
+    const opened = await toggleEventVoting(deps, {
+      id: event.id,
+      manualState: "open",
+    });
+    expect(opened.manualState).toBe("open");
+    expect(opened.hasOpenedVoting).toBe(true);
+    expect(opened.status).toBe("open");
+    expect(opened.isRosterLocked).toBe(true);
+    expect(opened.startsAt).toEqual(startsAt);
+    expect(opened.endsAt).toEqual(endsAt);
+
+    // Toggling OFF closes immediately while preserving hasOpenedVoting latch
+    const closed = await toggleEventVoting(deps, {
+      id: event.id,
+      manualState: "closed",
+    });
+    expect(closed.manualState).toBe("closed");
+    expect(closed.hasOpenedVoting).toBe(true);
+    expect(closed.status).toBe("closed");
+    expect(closed.isRosterLocked).toBe(true);
+
+    const persisted = await getEventById(deps, { id: event.id });
+    expect(persisted.manualState).toBe("closed");
+    expect(persisted.hasOpenedVoting).toBe(true);
+    expect(persisted.isRosterLocked).toBe(true);
+  });
+
+  it("clears expired endsAt when toggling voting ON so voting stays open immediately", async () => {
+    const deps = { db: ctx.db, session: adminSession(), now: FIXED_NOW };
+    const pastStart = new Date("2026-11-30T10:00:00.000Z");
+    const pastEnd = new Date("2026-11-30T18:00:00.000Z");
+
+    const event = await createEvent(deps, {
+      name: "Past Event",
+      startsAt: pastStart,
+      endsAt: pastEnd,
+    });
+    expect(event.status).toBe("closed");
+
+    const reopened = await toggleEventVoting(deps, {
+      id: event.id,
+      manualState: "open",
+    });
+    expect(reopened.manualState).toBe("open");
+    expect(reopened.hasOpenedVoting).toBe(true);
+    expect(reopened.endsAt).toBeNull();
+    expect(reopened.status).toBe("open");
+    expect(reopened.isRosterLocked).toBe(true);
+
+    // Also clears endsAt when endsAt === now
+    const atExactEnd = await updateEvent(deps, {
+      id: event.id,
+      endsAt: FIXED_NOW,
+    });
+    expect(atExactEnd.status).toBe("closed");
+    const reopenedAtBoundary = await toggleEventVoting(deps, {
+      id: event.id,
+      manualState: "open",
+    });
+    expect(reopenedAtBoundary.endsAt).toBeNull();
+    expect(reopenedAtBoundary.status).toBe("open");
+  });
+
+  it("re-arms automatic closing when updating endsAt to a future timestamp while open", async () => {
+    const deps = { db: ctx.db, session: adminSession(), now: FIXED_NOW };
+    const event = await createEvent(deps, { name: "Flexible Event" });
+
+    await toggleEventVoting(deps, { id: event.id, manualState: "open" });
+
+    const newEnd = new Date("2026-12-01T14:00:00.000Z");
+    const updated = await updateEvent(deps, { id: event.id, endsAt: newEnd });
+    expect(updated.manualState).toBe("open");
+    expect(updated.endsAt).toEqual(newEnd);
+    expect(updated.status).toBe("open");
+
+    const justBeforeEnd = await getEventById(
+      { ...deps, now: new Date("2026-12-01T13:59:59.000Z") },
+      { id: event.id },
+    );
+    expect(justBeforeEnd.status).toBe("open");
+
+    const atEnd = await getEventById(
+      { ...deps, now: newEnd },
+      { id: event.id },
+    );
+    expect(atEnd.status).toBe("closed");
+
+    // Clearing endsAt while open keeps voting open again
+    const cleared = await updateEvent(deps, { id: event.id, endsAt: null });
+    expect(cleared.endsAt).toBeNull();
+    expect(cleared.status).toBe("open");
+  });
+
+  it("keeps voting closed when manually toggled OFF during an active window or after updating endsAt", async () => {
+    const deps = { db: ctx.db, session: adminSession(), now: FIXED_NOW };
+    const startsAt = new Date("2026-12-01T10:00:00.000Z");
+    const endsAt = new Date("2026-12-01T16:00:00.000Z");
+
+    const event = await createEvent(deps, {
+      name: "Active Window Event",
+      startsAt,
+      endsAt,
+    });
+    expect(event.status).toBe("open");
+
+    const paused = await toggleEventVoting(deps, {
+      id: event.id,
+      manualState: "closed",
+    });
+    expect(paused.manualState).toBe("closed");
+    expect(paused.status).toBe("closed");
+
+    const extended = await updateEvent(deps, {
+      id: event.id,
+      endsAt: new Date("2026-12-01T20:00:00.000Z"),
+    });
+    expect(extended.manualState).toBe("closed");
+    expect(extended.status).toBe("closed");
+
+    const resumed = await toggleEventVoting(deps, {
+      id: event.id,
+      manualState: "open",
+    });
+    expect(resumed.manualState).toBe("open");
+    expect(resumed.status).toBe("open");
+    expect(resumed.endsAt).toEqual(new Date("2026-12-01T20:00:00.000Z"));
+  });
+
+  it("keeps hasOpenedVoting false when manually closed before voting ever opens and rejects invalid toggle inputs", async () => {
+    const deps = { db: ctx.db, session: adminSession(), now: FIXED_NOW };
+    const event = await createEvent(deps, {
+      name: "Future Event",
+      startsAt: new Date("2026-12-10T10:00:00.000Z"),
+    });
+
+    const closed = await toggleEventVoting(deps, {
+      id: event.id,
+      manualState: "closed",
+    });
+    expect(closed.status).toBe("closed");
+    expect(closed.manualState).toBe("closed");
+    expect(closed.hasOpenedVoting).toBe(false);
+    expect(closed.isRosterLocked).toBe(false);
+
+    await expect(
+      toggleEventVoting(deps, { id: "not-a-uuid", manualState: "open" }),
+    ).rejects.toMatchObject({ code: "NOT_FOUND", status: 404 });
+
+    await expect(
+      toggleEventVoting(deps, {
+        id: "00000000-0000-4000-8000-000000000099",
+        manualState: "open",
+      }),
+    ).rejects.toMatchObject({ code: "NOT_FOUND", status: 404 });
+
+    await expect(
+      toggleEventVoting(deps, {
+        id: event.id,
+        manualState: "invalid" as "open",
+      }),
+    ).rejects.toMatchObject({ code: "VALIDATION_ERROR", status: 400 });
   });
 });
