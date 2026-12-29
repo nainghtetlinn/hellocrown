@@ -90,9 +90,60 @@ export const candidates = pgTable(
   ],
 );
 
+export const ballots = pgTable(
+  "ballots",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    eventId: uuid("event_id")
+      .notNull()
+      .references(() => events.id, { onDelete: "cascade" }),
+    voterIp: text("voter_ip").notNull(),
+    submittedAt: timestamp("submitted_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    index("ballots_event_voter_ip_idx").on(table.eventId, table.voterIp),
+  ],
+);
+
+export const titleChoices = pgTable(
+  "title_choices",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    ballotId: uuid("ballot_id")
+      .notNull()
+      .references(() => ballots.id, { onDelete: "cascade" }),
+    eventId: uuid("event_id")
+      .notNull()
+      .references(() => events.id, { onDelete: "cascade" }),
+    titleId: uuid("title_id")
+      .notNull()
+      .references(() => titles.id, { onDelete: "cascade" }),
+    candidateId: uuid("candidate_id")
+      .notNull()
+      .references(() => candidates.id, { onDelete: "cascade" }),
+  },
+  (table) => [
+    uniqueIndex("title_choices_ballot_title_idx").on(
+      table.ballotId,
+      table.titleId,
+    ),
+    index("title_choices_event_title_candidate_idx").on(
+      table.eventId,
+      table.titleId,
+      table.candidateId,
+    ),
+  ],
+);
+
 export type EventRow = typeof events.$inferSelect;
 export type NewEventRow = typeof events.$inferInsert;
 export type TitleRow = typeof titles.$inferSelect;
 export type NewTitleRow = typeof titles.$inferInsert;
 export type CandidateRow = typeof candidates.$inferSelect;
 export type NewCandidateRow = typeof candidates.$inferInsert;
+export type BallotRow = typeof ballots.$inferSelect;
+export type NewBallotRow = typeof ballots.$inferInsert;
+export type TitleChoiceRow = typeof titleChoices.$inferSelect;
+export type NewTitleChoiceRow = typeof titleChoices.$inferInsert;

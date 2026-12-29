@@ -37,8 +37,13 @@ const BASE_EVENT: SerializedFeaturedEvent = {
   ],
 };
 
-function render(event: SerializedFeaturedEvent | null): string {
-  return renderToStaticMarkup(createElement(FeaturedEventView, { event }));
+function render(
+  event: SerializedFeaturedEvent | null,
+  hasVoted = false,
+): string {
+  return renderToStaticMarkup(
+    createElement(FeaturedEventView, { event, hasVoted }),
+  );
 }
 
 describe("FeaturedEventView", () => {
@@ -63,17 +68,46 @@ describe("FeaturedEventView", () => {
     expect(html).not.toContain("submit");
   });
 
-  it("renders closing countdown and Title sections when open with endsAt", () => {
+  it("renders ballot selection form with sticky progress indicator and disabled Submit button when open and not voted", () => {
     const html = render({
       ...BASE_EVENT,
       status: "open",
       serverNow: "2026-12-01T15:00:00.000Z",
     });
+    const text = html.replace(/<[^>]+>/g, " ");
     expect(html).toContain("Voting closes in");
     expect(html).toContain("01h 00m 00s");
     expect(html).toContain("King");
     expect(html).toContain("Bob");
+    expect(html).toContain('type="radio"');
+    expect(html).toContain("0 / 1 title selected");
+    expect(html).toContain("Submit Ballot");
+    expect(html).toContain('disabled=""');
     expect(html).not.toContain("Preview only");
+    expect(text).not.toMatch(/remaining/i);
+    expect(text).not.toMatch(/network/i);
+    expect(text).not.toMatch(/\b3\b.*ballot/i);
+    expect(text).not.toMatch(/\bip\b/i);
+  });
+
+  it("renders already-voted confirmation with zero remaining-votes counter or IP-cap hint when hasVoted is true", () => {
+    const html = render(
+      {
+        ...BASE_EVENT,
+        status: "open",
+        serverNow: "2026-12-01T15:00:00.000Z",
+      },
+      true,
+    );
+    const text = html.replace(/<[^>]+>/g, " ");
+    expect(html).toContain("Thank you, you&#x27;ve already voted");
+    expect(html).not.toContain("<form");
+    expect(html).not.toContain('type="radio"');
+    expect(html).not.toContain("Submit Ballot");
+    expect(text).not.toMatch(/remaining/i);
+    expect(text).not.toMatch(/\bip\b/i);
+    expect(text).not.toMatch(/network/i);
+    expect(html).not.toContain("Voting closes in");
   });
 
   it("renders open state cleanly without countdown when endsAt is null", () => {
@@ -85,6 +119,7 @@ describe("FeaturedEventView", () => {
     expect(html).toContain("Voting is open now.");
     expect(html).not.toContain("Voting closes in");
     expect(html).toContain("King");
+    expect(html).toContain("Submit Ballot");
   });
 
   it("renders non-voting states without Candidate cards for draft and closed", () => {

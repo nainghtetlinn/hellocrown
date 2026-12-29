@@ -1,5 +1,6 @@
 import { Crown, Eye } from "lucide-react";
 import type { ReactNode } from "react";
+import { AlreadyVotedPanel, BallotForm } from "@/components/ballot-form";
 import { CandidatePhoto } from "@/components/candidate-photo";
 import { EventStatusBadge } from "@/components/event-status-badge";
 import { GenderBadge } from "@/components/gender-badge";
@@ -158,8 +159,10 @@ function TitleSections({
 
 export function FeaturedEventView({
   event,
+  hasVoted = false,
 }: {
   event: SerializedFeaturedEvent | null;
+  hasVoted?: boolean;
 }) {
   if (!event) {
     return <EmptyState />;
@@ -170,6 +173,7 @@ export function FeaturedEventView({
   }
 
   const isScheduled = event.status === "scheduled";
+  const showBallotForm = !isScheduled && !hasVoted && event.titles.length > 0;
 
   return (
     <main className="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-8 px-4 py-8 sm:px-6 sm:py-12">
@@ -191,13 +195,13 @@ export function FeaturedEventView({
           />
         ) : null}
 
-        {!isScheduled && event.endsAt ? (
+        {!isScheduled && !hasVoted && event.endsAt ? (
           <VotingCountdown
             label="Voting closes in"
             targetIso={event.endsAt}
             serverNowIso={event.serverNow}
           />
-        ) : !isScheduled ? (
+        ) : !isScheduled && !hasVoted ? (
           <p className="text-sm text-muted-foreground">Voting is open now.</p>
         ) : null}
 
@@ -209,7 +213,17 @@ export function FeaturedEventView({
         ) : null}
       </header>
 
-      <TitleSections titles={event.titles} status={event.status} />
+      {!isScheduled && hasVoted ? (
+        <AlreadyVotedPanel eventName={event.name} />
+      ) : showBallotForm ? (
+        <BallotForm
+          eventId={event.id}
+          eventName={event.name}
+          titles={event.titles}
+        />
+      ) : (
+        <TitleSections titles={event.titles} status={event.status} />
+      )}
     </main>
   );
 }

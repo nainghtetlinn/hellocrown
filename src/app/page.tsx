@@ -1,3 +1,4 @@
+import { cookies } from "next/headers";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import {
@@ -5,14 +6,18 @@ import {
   type SerializedFeaturedEvent,
 } from "@/components/featured-event-view";
 import { getDb } from "@/db";
+import { getVotedCookieName } from "@/lib/ballots/cookie";
 import { getFeaturedEventPublicView } from "@/lib/events/service";
 
 async function FeaturedEventContent() {
   await connection();
-  const featured = await getFeaturedEventPublicView({
-    db: getDb(),
-    now: new Date(),
-  });
+  const [featured, cookieStore] = await Promise.all([
+    getFeaturedEventPublicView({
+      db: getDb(),
+      now: new Date(),
+    }),
+    cookies(),
+  ]);
 
   const serialized: SerializedFeaturedEvent | null = featured
     ? {
@@ -26,7 +31,11 @@ async function FeaturedEventContent() {
       }
     : null;
 
-  return <FeaturedEventView event={serialized} />;
+  const hasVoted = featured
+    ? cookieStore.has(getVotedCookieName(featured.id))
+    : false;
+
+  return <FeaturedEventView event={serialized} hasVoted={hasVoted} />;
 }
 
 export default function HomePage() {
