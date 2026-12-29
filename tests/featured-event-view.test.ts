@@ -1,0 +1,121 @@
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it, vi } from "vitest";
+import {
+  FeaturedEventView,
+  type SerializedFeaturedEvent,
+} from "@/components/featured-event-view";
+
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({
+    refresh: vi.fn(),
+  }),
+}));
+
+const BASE_EVENT: SerializedFeaturedEvent = {
+  id: "00000000-0000-4000-8000-000000000010",
+  name: "2026-2027 Fresher Welcome",
+  startsAt: "2026-12-01T14:00:00.000Z",
+  endsAt: "2026-12-01T16:00:00.000Z",
+  status: "scheduled",
+  serverNow: "2026-12-01T12:00:00.000Z",
+  titles: [
+    {
+      id: "00000000-0000-4000-8000-000000000020",
+      name: "King",
+      gender: "male",
+      sortOrder: 0,
+      candidates: [
+        {
+          id: "00000000-0000-4000-8000-000000000030",
+          name: "Bob",
+          rollNo: "1CS-2",
+          photoUrl: "https://storage.test.local/bob.png",
+        },
+      ],
+    },
+  ],
+};
+
+function render(event: SerializedFeaturedEvent | null): string {
+  return renderToStaticMarkup(createElement(FeaturedEventView, { event }));
+}
+
+describe("FeaturedEventView", () => {
+  it("renders a clean empty state when no Featured Event is configured", () => {
+    const html = render(null);
+    expect(html).toContain("No voting event right now");
+    expect(html).not.toContain("<button");
+    expect(html).not.toContain("<form");
+  });
+
+  it("renders countdown and preview-only Candidate cards when scheduled", () => {
+    const html = render({ ...BASE_EVENT, status: "scheduled" });
+    expect(html).toContain("Voting opens in");
+    expect(html).toContain("02h 00m 00s");
+    expect(html).toContain("Preview only");
+    expect(html).toContain("King");
+    expect(html).toContain("Bob");
+    expect(html).toContain("1CS-2");
+    expect(html).toContain("https://storage.test.local/bob.png");
+    expect(html).not.toContain("<button");
+    expect(html).not.toContain("<form");
+    expect(html).not.toContain("submit");
+  });
+
+  it("renders closing countdown and Title sections when open with endsAt", () => {
+    const html = render({
+      ...BASE_EVENT,
+      status: "open",
+      serverNow: "2026-12-01T15:00:00.000Z",
+    });
+    expect(html).toContain("Voting closes in");
+    expect(html).toContain("01h 00m 00s");
+    expect(html).toContain("King");
+    expect(html).toContain("Bob");
+    expect(html).not.toContain("Preview only");
+  });
+
+  it("renders open state cleanly without countdown when endsAt is null", () => {
+    const html = render({
+      ...BASE_EVENT,
+      status: "open",
+      endsAt: null,
+    });
+    expect(html).toContain("Voting is open now.");
+    expect(html).not.toContain("Voting closes in");
+    expect(html).toContain("King");
+  });
+
+  it("renders non-voting states without Candidate cards for draft and closed", () => {
+    const draftHtml = render({ ...BASE_EVENT, status: "draft" });
+    expect(draftHtml).toContain("Voting is not currently open");
+    expect(draftHtml).not.toContain("Bob");
+    expect(draftHtml).not.toContain("Voting opens in");
+    expect(draftHtml).not.toContain("<button");
+
+    const closedHtml = render({ ...BASE_EVENT, status: "closed" });
+    expect(closedHtml).toContain("Voting is closed");
+    expect(closedHtml).not.toContain("Bob");
+    expect(closedHtml).not.toContain("Voting closes in");
+    expect(closedHtml).not.toContain("<button");
+  });
+
+  it("shows a helpful empty message when there are no eligible Titles", () => {
+    const scheduledEmpty = render({
+      ...BASE_EVENT,
+      status: "scheduled",
+      titles: [],
+    });
+    expect(scheduledEmpty).toContain("Candidates have not been announced yet");
+
+    const openEmpty = render({
+      ...BASE_EVENT,
+      status: "open",
+      titles: [],
+    });
+    expect(openEmpty).toContain(
+      "No Titles with eligible Candidates are available",
+    );
+  });
+});

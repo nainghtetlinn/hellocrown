@@ -41,3 +41,46 @@ export function validateScheduleWindowInputs(
   }
   return null;
 }
+
+export function computeClockOffsetMs(
+  serverNowIso: string,
+  clientNowMs: number,
+): number {
+  const serverNowMs = Date.parse(serverNowIso);
+  if (Number.isNaN(serverNowMs) || Number.isNaN(clientNowMs)) {
+    return 0;
+  }
+  return serverNowMs - clientNowMs;
+}
+
+export function getRemainingMs(
+  targetIso: string,
+  clientNowMs: number,
+  clockOffsetMs = 0,
+): number {
+  const targetMs = Date.parse(targetIso);
+  if (Number.isNaN(targetMs) || Number.isNaN(clientNowMs)) {
+    return 0;
+  }
+  return Math.max(0, targetMs - (clientNowMs + clockOffsetMs));
+}
+
+export function formatCountdown(remainingMs: number): string {
+  if (!Number.isFinite(remainingMs) || remainingMs <= 0) {
+    return "00m 00s";
+  }
+
+  const totalSeconds = Math.ceil(remainingMs / 1000);
+  const days = Math.floor(totalSeconds / 86_400);
+  const hours = Math.floor((totalSeconds % 86_400) / 3600);
+  const minutes = Math.floor((totalSeconds % 3600) / 60);
+  const seconds = totalSeconds % 60;
+
+  if (days > 0) {
+    return `${days}d ${pad2(hours)}h ${pad2(minutes)}m ${pad2(seconds)}s`;
+  }
+  if (hours > 0) {
+    return `${pad2(hours)}h ${pad2(minutes)}m ${pad2(seconds)}s`;
+  }
+  return `${pad2(minutes)}m ${pad2(seconds)}s`;
+}

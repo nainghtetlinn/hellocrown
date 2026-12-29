@@ -1,4 +1,4 @@
-import { count, desc, eq, sql } from "drizzle-orm";
+import { asc, count, desc, eq, sql } from "drizzle-orm";
 import type { Database } from "@/db";
 import { candidates, type EventRow, events, titles } from "@/db/schema";
 import { requireAdmin, type SessionInfo } from "@/lib/auth/admin-guard";
@@ -49,6 +49,31 @@ export type FeaturedEventSummary = {
   endsAt: Date | null;
   status: EventStatus;
   serverNow: Date;
+};
+
+export type PublicCandidate = {
+  id: string;
+  name: string;
+  rollNo: string;
+  photoUrl: string;
+};
+
+export type PublicTitle = {
+  id: string;
+  name: string;
+  gender: Gender;
+  sortOrder: number;
+  candidates: PublicCandidate[];
+};
+
+export type FeaturedEventPublicView = {
+  id: string;
+  name: string;
+  startsAt: Date | null;
+  endsAt: Date | null;
+  status: EventStatus;
+  serverNow: Date;
+  titles: PublicTitle[];
 };
 
 export class EventError extends Error {
@@ -525,5 +550,96 @@ export async function getFeaturedEventSummary(
       now,
     ),
     serverNow: now,
+  };
+}
+
+export async function getFeaturedEventPublicView(
+  deps: PublicEventDeps,
+): Promise<FeaturedEventPublicView | null> {
+  const now = deps.now ?? new Date();
+
+  const [eventRow] = await deps.db
+    .select({
+      id: events.id,
+      name: events.name,
+      startsAt: events.startsAt,
+      endsAt: events.endsAt,
+      manualState: events.manualState,
+    })
+    .from(events)
+    .where(eq(events.isFeatured, true))
+    .limit(1);
+
+  if (!eventRow) {
+    return null;
+  }
+
+  const [titleRows, candidateRows] = await Promise.all([
+    deps.db
+      .select({
+        id: titles.id,
+        name: titles.name,
+        gender: titles.gender,
+        sortOrder: titles.sortOrder,
+      })
+      .from(titles)
+      .where(eq(titles.eventId, eventRow.id))
+      .orderBy(asc(titles.sortOrder), asc(titles.id)),
+    deps.db
+      .select({
+        id: candidates.id,
+        name: candidates.name,
+        rollNo: candidates.rollNo,
+        gender: candidates.gender,
+        photoUrl: candidates.photoUrl,
+      })
+      .from(candidates)
+      .where(eq(candidates.eventId, eventRow.id))
+      .orderBy(asc(candidates.createdAt), asc(candidates.id)),
+  ]);
+
+  const candidatesByGender: Record<Gender, PublicCandidate[]> = {
+    male: [],
+    female: [],
+  };
+  for (const candidate of candidateRows) {
+    candidatesByGender[candidate.gender].push({
+      id: candidate.id,
+      name: candidate.name,
+      rollNo: candidate.rollNo,
+      photoUrl: candidate.photoUrl,
+    });
+  }
+
+  const publicTitles: PublicTitle[] = [];
+  for (const title of titleRows) {
+    const eligibleCandidates = candidatesByGender[title.gender];
+    if (eligibleCandidates.length === 0) {
+      continue;
+    }
+    publicTitles.push({
+      id: title.id,
+      name: title.name,
+      gender: title.gender,
+      sortOrder: title.sortOrder,
+      candidates: eligibleCandidates,
+    });
+  }
+
+  return {
+    id: eventRow.id,
+    name: eventRow.name,
+    startsAt: eventRow.startsAt,
+    endsAt: eventRow.endsAt,
+    status: resolveEventStatus(
+      {
+        startsAt: eventRow.startsAt,
+        endsAt: eventRow.endsAt,
+        manualState: eventRow.manualState,
+      },
+      now,
+    ),
+    serverNow: now,
+    titles: publicTitles,
   };
 }

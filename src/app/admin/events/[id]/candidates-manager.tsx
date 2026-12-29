@@ -1,14 +1,6 @@
 "use client";
 
-import {
-  Check,
-  ImagePlus,
-  Lock,
-  Pencil,
-  Trash2,
-  UserRound,
-  X,
-} from "lucide-react";
+import { Check, ImagePlus, Lock, Pencil, Trash2, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import {
   type ChangeEvent,
@@ -17,6 +9,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { CandidatePhoto } from "@/components/candidate-photo";
 import { GenderBadge } from "@/components/gender-badge";
 import { GenderSelect } from "@/components/gender-select";
 import { Button } from "@/components/ui/button";
@@ -48,29 +41,6 @@ function validateClientPhotoFile(file: File): string | null {
     }
     return "Invalid photo file.";
   }
-}
-
-function CandidatePhoto({ src, alt }: { src: string; alt: string }) {
-  const [failedSrc, setFailedSrc] = useState<string | null>(null);
-  const hasError = failedSrc === src;
-
-  if (hasError) {
-    return (
-      <div className="flex aspect-square w-full items-center justify-center bg-muted text-muted-foreground">
-        <UserRound className="size-10" aria-hidden="true" />
-      </div>
-    );
-  }
-
-  return (
-    <img
-      src={src}
-      alt={alt}
-      loading="lazy"
-      onError={() => setFailedSrc(src)}
-      className="aspect-square w-full bg-muted object-cover"
-    />
-  );
 }
 
 export function CandidatesManager({
