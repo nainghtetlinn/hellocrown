@@ -164,19 +164,30 @@ export async function getEventById(
 function normalizeInitialTitles(
   rawTitles: Array<{ name: string; gender: string }> | undefined,
 ): Array<{ name: string; gender: Gender; sortOrder: number }> {
-  if (!rawTitles || rawTitles.length === 0) return [];
+  if (rawTitles === undefined) return [];
+  if (!Array.isArray(rawTitles)) {
+    throw new EventError("VALIDATION_ERROR", "Titles must be a list");
+  }
+  if (rawTitles.length === 0) return [];
 
   const seenLower = new Set<string>();
   const normalized: Array<{ name: string; gender: Gender; sortOrder: number }> =
     [];
 
   for (let index = 0; index < rawTitles.length; index += 1) {
-    const raw = rawTitles[index];
-    const trimmedName = raw.name.trim();
+    const raw = rawTitles[index] as unknown;
+    if (!raw || typeof raw !== "object") {
+      throw new EventError("VALIDATION_ERROR", "Title entry is invalid");
+    }
+    const { name, gender } = raw as { name?: unknown; gender?: unknown };
+    if (typeof name !== "string") {
+      throw new EventError("VALIDATION_ERROR", "Title name is required");
+    }
+    const trimmedName = name.trim();
     if (trimmedName.length === 0) {
       throw new EventError("VALIDATION_ERROR", "Title name is required");
     }
-    if (!isValidGender(raw.gender)) {
+    if (!isValidGender(gender)) {
       throw new EventError(
         "VALIDATION_ERROR",
         "Title gender must be either Male or Female",
@@ -192,7 +203,7 @@ function normalizeInitialTitles(
     seenLower.add(lowerName);
     normalized.push({
       name: trimmedName,
-      gender: raw.gender,
+      gender,
       sortOrder: index,
     });
   }

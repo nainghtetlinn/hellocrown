@@ -13,6 +13,7 @@ import {
 import { useRouter } from "next/navigation";
 import { type FormEvent, useState } from "react";
 import { GenderBadge } from "@/components/gender-badge";
+import { GenderSelect } from "@/components/gender-select";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { type Gender, PRESET_TITLES } from "@/lib/titles/constants";
@@ -24,9 +25,6 @@ import {
   type TitleActionResult,
   updateTitleAction,
 } from "./actions";
-
-const SELECT_CLASS_NAME =
-  "h-9 rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-xs transition-[color,box-shadow] outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50";
 
 export function TitlesManager({
   eventId,
@@ -76,6 +74,9 @@ export function TitlesManager({
       if (!result.ok) {
         reportError(result.error);
         if (result.code === "ROSTER_LOCKED") {
+          setEditingId(null);
+          setEditingName("");
+          setConfirmDeleteId(null);
           router.refresh();
         }
         return;
@@ -241,17 +242,13 @@ export function TitlesManager({
               <label htmlFor="new-title-gender" className="text-sm font-medium">
                 Eligibility
               </label>
-              <select
+              <GenderSelect
                 id="new-title-gender"
                 name="titleGender"
                 value={newGender}
-                onChange={(e) => setNewGender(e.target.value as Gender)}
+                onValueChange={setNewGender}
                 disabled={controlsDisabled}
-                className={SELECT_CLASS_NAME}
-              >
-                <option value="male">Male</option>
-                <option value="female">Female</option>
-              </select>
+              />
             </div>
 
             <Button type="submit" disabled={controlsDisabled}>
@@ -333,18 +330,12 @@ export function TitlesManager({
                       className="max-w-xs"
                       autoFocus
                     />
-                    <select
+                    <GenderSelect
                       aria-label="Edit title eligibility"
                       value={editingGender}
-                      onChange={(e) =>
-                        setEditingGender(e.target.value as Gender)
-                      }
+                      onValueChange={setEditingGender}
                       disabled={controlsDisabled}
-                      className={SELECT_CLASS_NAME}
-                    >
-                      <option value="male">Male</option>
-                      <option value="female">Female</option>
-                    </select>
+                    />
                     <Button type="submit" size="sm" disabled={controlsDisabled}>
                       <Check aria-hidden="true" />
                       Save

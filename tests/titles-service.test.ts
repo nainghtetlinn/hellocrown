@@ -272,6 +272,12 @@ describe("titles service", () => {
       .from(titles)
       .where(eq(titles.eventId, event.id));
     expect(remainingRows).toHaveLength(0);
+
+    // Reordering an Event with 0 Titles returns [] cleanly
+    const emptyEvent = await createEvent(deps, { name: "Empty Event" });
+    expect(
+      await reorderTitles(deps, { eventId: emptyEvent.id, orderedIds: [] }),
+    ).toEqual([]);
   });
 
   it("locks Title mutations once startsAt passes", async () => {
@@ -411,10 +417,10 @@ describe("titles service", () => {
       ["Best Outfit", "female", 2],
     ]);
 
-    // Duplicate preset/custom titles (case-insensitive) roll back event creation
+    // Duplicate preset/custom titles (case-insensitive) are rejected before creating the event
     await expect(
       createEvent(deps, {
-        name: "Should Roll Back Duplicate",
+        name: "Should Reject Duplicate",
         titles: [
           { name: "King", gender: "male" },
           { name: "king", gender: "male" },
@@ -426,10 +432,10 @@ describe("titles service", () => {
       status: 400,
     });
 
-    // Non-binary gender rolls back event creation
+    // Non-binary gender is rejected before creating the event
     await expect(
       createEvent(deps, {
-        name: "Should Roll Back Gender",
+        name: "Should Reject Gender",
         titles: [{ name: "Star", gender: "mixed" }],
       }),
     ).rejects.toMatchObject({

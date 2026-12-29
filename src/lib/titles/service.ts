@@ -58,7 +58,10 @@ function assertValidUuid(id: string, entityLabel: string): void {
   }
 }
 
-function normalizeTitleName(name: string): string {
+function normalizeTitleName(name: unknown): string {
+  if (typeof name !== "string") {
+    throw new TitleError("VALIDATION_ERROR", "Title name is required");
+  }
   const trimmed = name.trim();
   if (trimmed.length === 0) {
     throw new TitleError("VALIDATION_ERROR", "Title name is required");
@@ -207,6 +210,7 @@ export async function updateTitle(
   const nextGender =
     input.gender !== undefined ? assertValidGender(input.gender) : undefined;
   const now = deps.now ?? new Date();
+  let attemptedName = nextName ?? "";
 
   try {
     return await deps.db.transaction(async (tx) => {
@@ -223,10 +227,12 @@ export async function updateTitle(
         throw new TitleError("NOT_FOUND", "Title not found");
       }
 
+      attemptedName = nextName ?? existing.name;
+
       const [updated] = await tx
         .update(titles)
         .set({
-          name: nextName ?? existing.name,
+          name: attemptedName,
           gender: nextGender ?? existing.gender,
         })
         .where(and(eq(titles.id, input.id), eq(titles.eventId, input.eventId)))
@@ -238,7 +244,7 @@ export async function updateTitle(
     if (isUniqueViolation(error)) {
       throw new TitleError(
         "DUPLICATE_NAME",
-        `A title named "${nextName}" already exists in this event`,
+        `A title named "${attemptedName}" already exists in this event`,
       );
     }
     throw error;
@@ -279,6 +285,10 @@ export async function reorderTitles(
         "VALIDATION_ERROR",
         "Reorder list must include every title in this event exactly once",
       );
+    }
+
+    if (existing.length === 0) {
+      return [];
     }
 
     const caseChunks = input.orderedIds.map(

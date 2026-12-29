@@ -15,6 +15,7 @@ import { useRouter } from "next/navigation";
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import { EventStatusBadge } from "@/components/event-status-badge";
 import { GenderBadge } from "@/components/gender-badge";
+import { GenderSelect } from "@/components/gender-select";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { AdminEventSummary } from "@/lib/events/service";
@@ -208,11 +209,19 @@ export function EventsManager({
 
   function togglePresetTitle(presetName: string) {
     setCustomTitleError(null);
-    setSelectedPresetNames((current) =>
-      current.includes(presetName)
-        ? current.filter((name) => name !== presetName)
-        : [...current, presetName],
-    );
+    setSelectedPresetNames((current) => {
+      if (current.includes(presetName)) {
+        return current.filter((name) => name !== presetName);
+      }
+      const lower = presetName.toLowerCase();
+      if (customTitles.some((t) => t.name.toLowerCase() === lower)) {
+        setCustomTitleError(
+          `"${presetName}" is already added as a custom title. Remove it first to use the preset.`,
+        );
+        return current;
+      }
+      return [...current, presetName];
+    });
   }
 
   function handleAddCustomTitle() {
@@ -268,6 +277,12 @@ export function EventsManager({
     }
     if (startsIso && endsIso && new Date(endsIso) <= new Date(startsIso)) {
       setCreateError("End time must be after start time.");
+      return;
+    }
+    if (customTitleName.trim()) {
+      setCustomTitleError(
+        'Click "Add custom" to include this title, or clear the field before creating the event.',
+      );
       return;
     }
 
@@ -467,17 +482,11 @@ export function EventsManager({
                   }}
                   className="sm:max-w-xs"
                 />
-                <select
+                <GenderSelect
                   aria-label="Custom title gender"
                   value={customTitleGender}
-                  onChange={(e) =>
-                    setCustomTitleGender(e.target.value as Gender)
-                  }
-                  className="h-9 rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50"
-                >
-                  <option value="male">Male</option>
-                  <option value="female">Female</option>
-                </select>
+                  onValueChange={setCustomTitleGender}
+                />
                 <Button
                   type="button"
                   variant="outline"
