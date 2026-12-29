@@ -5,6 +5,14 @@ import { getDb } from "@/db";
 import { AuthError, requireAdmin } from "@/lib/auth/admin-guard";
 import { getServerSession } from "@/lib/auth/session";
 import {
+  CandidateError,
+  type CandidateSummary,
+  createCandidate,
+  deleteCandidate,
+  updateCandidate,
+} from "@/lib/candidates/service";
+import { getObjectStorage } from "@/lib/storage/neon-s3";
+import {
   createTitle,
   deleteTitle,
   reorderTitles,
@@ -13,22 +21,76 @@ import {
   updateTitle,
 } from "@/lib/titles/service";
 
-export type TitleActionFailure = {
+export type RosterActionFailure = {
   ok: false;
   error: string;
-  code?: AuthError["code"] | TitleError["code"];
+  code?: AuthError["code"] | TitleError["code"] | CandidateError["code"];
 };
+
+export type TitleActionFailure = RosterActionFailure;
 
 export type TitleActionResult<T = unknown> =
   | (T extends object ? { ok: true } & T : { ok: true })
-  | TitleActionFailure;
+  | RosterActionFailure;
 
-function toActionError(error: unknown): TitleActionFailure {
-  if (error instanceof AuthError || error instanceof TitleError) {
+export type CandidateActionResult<T = unknown> =
+  | (T extends object ? { ok: true } & T : { ok: true })
+  | RosterActionFailure;
+
+export type SerializedCandidate = Omit<
+  CandidateSummary,
+  "createdAt" | "updatedAt"
+> & {
+  createdAt: string;
+  updatedAt: string;
+};
+
+function serializeCandidate(candidate: CandidateSummary): SerializedCandidate {
+  return {
+    ...candidate,
+    createdAt: candidate.createdAt.toISOString(),
+    updatedAt: candidate.updatedAt.toISOString(),
+  };
+}
+
+function toActionError(error: unknown): RosterActionFailure {
+  if (
+    error instanceof AuthError ||
+    error instanceof TitleError ||
+    error instanceof CandidateError
+  ) {
     return { ok: false, error: error.message, code: error.code };
   }
-  console.error("Admin title action failed:", error);
+  console.error("Admin roster action failed:", error);
   return { ok: false, error: "Something went wrong. Please try again." };
+}
+
+function readFormText(formData: FormData, key: string): string {
+  const value = formData.get(key);
+  return typeof value === "string" ? value : "";
+}
+
+async function readFormPhoto(
+  formData: FormData,
+  key: string,
+  required: boolean,
+): Promise<{ body: Uint8Array; contentType: string } | undefined> {
+  const value = formData.get(key);
+  if (!(value instanceof File) || value.size === 0) {
+    if (required) {
+      throw new CandidateError(
+        "VALIDATION_ERROR",
+        "Candidate photo is required",
+      );
+    }
+    return undefined;
+  }
+
+  const bytes = new Uint8Array(await value.arrayBuffer());
+  return {
+    body: bytes,
+    contentType: value.type,
+  };
 }
 
 async function runAdminTitleAction<T extends object>(
@@ -90,4 +152,81 @@ export async function deleteTitleAction(input: {
   return runAdminTitleAction(input.eventId, async (session) => {
     return deleteTitle({ db: getDb(), session }, input);
   });
+}
+
+export async function createCandidateAction(
+  formData: FormData,
+): Promise<CandidateActionResult<{ candidate: SerializedCandidate }>> {
+  try {
+    const session = await getServerSession();
+    requireAdmin(session);
+    const eventId = readFormText(formData, "eventId");
+    const name = readFormText(formData, "name");
+    const rollNo = readFormText(formData, "rollNo");
+    const gender = readFormText(formData, "gender");
+    const photo = await readFormPhoto(formData, "photo", true);
+
+    const candidate = await createCandidate(
+      { db: getDb(), storage: getObjectStorage(), session: session! },
+      { eventId, name, rollNo, gender, photo: photo! },
+    );
+    revalidatePath(`/admin/events/${eventId}`);
+    revalidatePath("/admin");
+    revalidatePath("/");
+    return { ok: true, candidate: serializeCandidate(candidate) };
+  } catch (error) {
+    return toActionError(error);
+  }
+}
+
+export async function updateCandidateAction(
+  formData: FormData,
+): Promise<CandidateActionResult<{ candidate: SerializedCandidate }>> {
+  try {
+    const session = await getServerSession();
+    requireAdmin(session);
+    const eventId = readFormText(formData, "eventId");
+    const id = readFormText(formData, "id");
+    const name = formData.has("name")
+      ? readFormText(formData, "name")
+      : undefined;
+    const rollNo = formData.has("rollNo")
+      ? readFormText(formData, "rollNo")
+      : undefined;
+    const gender = formData.has("gender")
+      ? readFormText(formData, "gender")
+      : undefined;
+    const photo = await readFormPhoto(formData, "photo", false);
+
+    const candidate = await updateCandidate(
+      { db: getDb(), storage: getObjectStorage(), session: session! },
+      { eventId, id, name, rollNo, gender, photo },
+    );
+    revalidatePath(`/admin/events/${eventId}`);
+    revalidatePath("/admin");
+    revalidatePath("/");
+    return { ok: true, candidate: serializeCandidate(candidate) };
+  } catch (error) {
+    return toActionError(error);
+  }
+}
+
+export async function deleteCandidateAction(input: {
+  eventId: string;
+  id: string;
+}): Promise<CandidateActionResult<{ deletedId: string }>> {
+  try {
+    const session = await getServerSession();
+    requireAdmin(session);
+    const result = await deleteCandidate(
+      { db: getDb(), storage: getObjectStorage(), session: session! },
+      input,
+    );
+    revalidatePath(`/admin/events/${input.eventId}`);
+    revalidatePath("/admin");
+    revalidatePath("/");
+    return { ok: true, ...result };
+  } catch (error) {
+    return toActionError(error);
+  }
 }

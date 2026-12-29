@@ -45,7 +45,12 @@ describe("events service", () => {
       [null, "UNAUTHORIZED", 401] as const,
       [nonAdminSession(), "FORBIDDEN", 403] as const,
     ]) {
-      const deps = { db: ctx.db, session, now: FIXED_NOW };
+      const deps = {
+        db: ctx.db,
+        storage: ctx.storage,
+        session,
+        now: FIXED_NOW,
+      };
 
       for (const call of [
         () => listEvents(deps),
@@ -247,7 +252,12 @@ describe("events service", () => {
   });
 
   it("permanently deletes events and restores empty state when the Featured Event is deleted", async () => {
-    const deps = { db: ctx.db, session: adminSession(), now: FIXED_NOW };
+    const deps = {
+      db: ctx.db,
+      storage: ctx.storage,
+      session: adminSession(),
+      now: FIXED_NOW,
+    };
 
     const featured = await createEvent(deps, { name: "Featured To Delete" });
     const other = await createEvent(deps, { name: "Other Event" });

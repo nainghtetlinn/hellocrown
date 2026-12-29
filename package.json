@@ -15,6 +15,7 @@
     "db:migrate": "sh -c 'set -a && [ -f .env ] && . ./.env; set +a && drizzle-kit migrate'"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.1197.0",
     "@base-ui/react": "^1.10.0",
     "@neon/auth": "^0.10.0",
     "class-variance-authority": "^0.7.1",

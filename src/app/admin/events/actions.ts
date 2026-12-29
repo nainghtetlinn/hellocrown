@@ -11,6 +11,7 @@ import {
   setFeaturedEvent,
   updateEvent,
 } from "@/lib/events/service";
+import { getObjectStorage } from "@/lib/storage/neon-s3";
 
 export type ActionFailure = {
   ok: false;
@@ -115,7 +116,10 @@ export async function deleteEventAction(input: {
   id: string;
 }): Promise<ActionResult> {
   return runAdminEventAction(async (session) => {
-    await deleteEvent({ db: getDb(), session }, { id: input.id });
+    await deleteEvent(
+      { db: getDb(), storage: getObjectStorage(), session },
+      { id: input.id },
+    );
     return {};
   });
 }

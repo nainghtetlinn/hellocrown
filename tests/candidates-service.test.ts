@@ -1,0 +1,592 @@
+import { eq, sql } from "drizzle-orm";
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
+import { candidates, events } from "@/db/schema";
+import { AuthError } from "@/lib/auth/admin-guard";
+import { MAX_CANDIDATE_PHOTO_BYTES } from "@/lib/candidates/photo";
+import {
+  CandidateError,
+  createCandidate,
+  deleteCandidate,
+  listCandidates,
+  updateCandidate,
+} from "@/lib/candidates/service";
+import {
+  createEvent,
+  deleteEvent,
+  getEventById,
+  listEvents,
+} from "@/lib/events/service";
+import {
+  adminSession,
+  createFakeStorage,
+  createTestContext,
+  type FakeStorage,
+  nonAdminSession,
+  type TestContext,
+} from "./harness";
+
+const FIXED_NOW = new Date("2026-12-01T12:00:00.000Z");
+
+function makeJpeg(totalBytes = 16): Uint8Array {
+  const bytes = new Uint8Array(totalBytes);
+  bytes[0] = 0xff;
+  bytes[1] = 0xd8;
+  bytes[2] = 0xff;
+  bytes[3] = 0xe0;
+  return bytes;
+}
+
+function makePng(totalBytes = 16): Uint8Array {
+  const bytes = new Uint8Array(totalBytes);
+  bytes.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a], 0);
+  return bytes;
+}
+
+function makeWebp(totalBytes = 16): Uint8Array {
+  const bytes = new Uint8Array(totalBytes);
+  bytes.set([0x52, 0x49, 0x46, 0x46], 0); // RIFF
+  bytes.set([0x57, 0x45, 0x42, 0x50], 8); // WEBP
+  return bytes;
+}
+
+describe("candidates service", () => {
+  let ctx: TestContext;
+  let storage: FakeStorage;
+
+  beforeAll(async () => {
+    ctx = await createTestContext({
+      session: adminSession(),
+      now: FIXED_NOW,
+    });
+  });
+
+  beforeEach(async () => {
+    await ctx.db.execute(sql`TRUNCATE TABLE events CASCADE`);
+    storage = createFakeStorage();
+  });
+
+  afterAll(async () => {
+    await ctx.close();
+  });
+
+  function deps(overrides: { session?: typeof ctx.session; now?: Date } = {}) {
+    return {
+      db: ctx.db,
+      storage,
+      session:
+        "session" in overrides ? (overrides.session ?? null) : adminSession(),
+      now: overrides.now ?? FIXED_NOW,
+    };
+  }
+
+  it("rejects unauthenticated and non-admin callers on every Candidate operation", async () => {
+    const event = await createEvent(deps(), { name: "2026 Welcome" });
+    const fakeCandidateId = "00000000-0000-4000-8000-000000000099";
+
+    for (const [session, expectedCode, expectedStatus] of [
+      [null, "UNAUTHORIZED", 401] as const,
+      [nonAdminSession(), "FORBIDDEN", 403] as const,
+    ]) {
+      const callerDeps = deps({ session });
+
+      for (const call of [
+        () => listCandidates(callerDeps, { eventId: event.id }),
+        () =>
+          createCandidate(callerDeps, {
+            eventId: event.id,
+            name: "Alice",
+            rollNo: "CS-01",
+            gender: "female",
+            photo: { body: makeJpeg(), contentType: "image/jpeg" },
+          }),
+        () =>
+          updateCandidate(callerDeps, {
+            eventId: event.id,
+            id: fakeCandidateId,
+            name: "Alice Updated",
+          }),
+        () =>
+          deleteCandidate(callerDeps, {
+            eventId: event.id,
+            id: fakeCandidateId,
+          }),
+      ]) {
+        await expect(call()).rejects.toMatchObject({
+          name: AuthError.name,
+          code: expectedCode,
+          status: expectedStatus,
+        });
+      }
+    }
+
+    expect(storage.putCalls).toHaveLength(0);
+    expect(storage.deleteCalls).toHaveLength(0);
+  });
+
+  it("validates photo MIME type, content signature, and 5 MB size limit before persisting or uploading", async () => {
+    const event = await createEvent(deps(), { name: "2026 Welcome" });
+
+    // Reject unsupported MIME type
+    await expect(
+      createCandidate(deps(), {
+        eventId: event.id,
+        name: "Alice",
+        rollNo: "CS-01",
+        gender: "female",
+        photo: {
+          body: new Uint8Array([0x47, 0x49, 0x46, 0x38, 0x39, 0x61]),
+          contentType: "image/gif",
+        },
+      }),
+    ).rejects.toMatchObject({
+      name: CandidateError.name,
+      code: "VALIDATION_ERROR",
+      status: 400,
+    });
+
+    // Reject empty photo
+    await expect(
+      createCandidate(deps(), {
+        eventId: event.id,
+        name: "Alice",
+        rollNo: "CS-01",
+        gender: "female",
+        photo: { body: new Uint8Array(0), contentType: "image/png" },
+      }),
+    ).rejects.toMatchObject({
+      name: CandidateError.name,
+      code: "VALIDATION_ERROR",
+      status: 400,
+    });
+
+    // Reject oversized photo (> 5 MB)
+    await expect(
+      createCandidate(deps(), {
+        eventId: event.id,
+        name: "Alice",
+        rollNo: "CS-01",
+        gender: "female",
+        photo: {
+          body: makeJpeg(MAX_CANDIDATE_PHOTO_BYTES + 1),
+          contentType: "image/jpeg",
+        },
+      }),
+    ).rejects.toMatchObject({
+      name: CandidateError.name,
+      code: "VALIDATION_ERROR",
+      status: 400,
+      message: expect.stringMatching(/5\s*MB/i),
+    });
+
+    // Reject spoofed content signature (PNG bytes labeled as JPEG)
+    await expect(
+      createCandidate(deps(), {
+        eventId: event.id,
+        name: "Alice",
+        rollNo: "CS-01",
+        gender: "female",
+        photo: { body: makePng(), contentType: "image/jpeg" },
+      }),
+    ).rejects.toMatchObject({
+      name: CandidateError.name,
+      code: "VALIDATION_ERROR",
+      status: 400,
+    });
+
+    // Reject text payload labeled as WebP
+    await expect(
+      createCandidate(deps(), {
+        eventId: event.id,
+        name: "Alice",
+        rollNo: "CS-01",
+        gender: "female",
+        photo: {
+          body: new TextEncoder().encode("not an image file at all"),
+          contentType: "image/webp",
+        },
+      }),
+    ).rejects.toMatchObject({
+      name: CandidateError.name,
+      code: "VALIDATION_ERROR",
+      status: 400,
+    });
+
+    expect(storage.putCalls).toHaveLength(0);
+    expect(await listCandidates(deps(), { eventId: event.id })).toHaveLength(0);
+
+    // Accept JPEG (exact 5 MB), PNG, and WebP
+    const jpegCandidate = await createCandidate(deps(), {
+      eventId: event.id,
+      name: "Alice",
+      rollNo: "CS-01",
+      gender: "female",
+      photo: {
+        body: makeJpeg(MAX_CANDIDATE_PHOTO_BYTES),
+        contentType: "IMAGE/JPEG; charset=binary",
+      },
+    });
+    const pngCandidate = await createCandidate(deps(), {
+      eventId: event.id,
+      name: "Bob",
+      rollNo: "CS-02",
+      gender: "male",
+      photo: { body: makePng(), contentType: "image/png" },
+    });
+    const webpCandidate = await createCandidate(deps(), {
+      eventId: event.id,
+      name: "Carol",
+      rollNo: "CS-03",
+      gender: "female",
+      photo: { body: makeWebp(), contentType: "image/webp" },
+    });
+
+    expect(jpegCandidate.photoKey).toMatch(/\.jpg$/);
+    expect(pngCandidate.photoKey).toMatch(/\.png$/);
+    expect(webpCandidate.photoKey).toMatch(/\.webp$/);
+    expect(storage.objects.size).toBe(3);
+
+    // Invalid replacement photo on update rejects without touching existing stored photo
+    await expect(
+      updateCandidate(deps(), {
+        eventId: event.id,
+        id: pngCandidate.id,
+        photo: { body: makePng(), contentType: "image/jpeg" },
+      }),
+    ).rejects.toMatchObject({ code: "VALIDATION_ERROR", status: 400 });
+    expect(storage.putCalls).toHaveLength(3);
+    expect(storage.deleteCalls).toHaveLength(0);
+    expect(storage.objects.has(pngCandidate.photoKey)).toBe(true);
+  });
+
+  it("enforces required fields, binary gender, and case-insensitive unique rollNo per Event", async () => {
+    const event = await createEvent(deps(), { name: "2026 Welcome" });
+    const otherEvent = await createEvent(deps(), { name: "2027 Welcome" });
+
+    // Blank name, blank rollNo, invalid gender
+    for (const badInput of [
+      {
+        name: "   ",
+        rollNo: "CS-01",
+        gender: "male",
+      },
+      {
+        name: "Bob",
+        rollNo: "   ",
+        gender: "male",
+      },
+      {
+        name: "Bob",
+        rollNo: "CS-01",
+        gender: "non-binary",
+      },
+    ]) {
+      await expect(
+        createCandidate(deps(), {
+          eventId: event.id,
+          ...badInput,
+          photo: { body: makeJpeg(), contentType: "image/jpeg" },
+        }),
+      ).rejects.toMatchObject({
+        name: CandidateError.name,
+        code: "VALIDATION_ERROR",
+        status: 400,
+      });
+    }
+    expect(storage.putCalls).toHaveLength(0);
+
+    const alice = await createCandidate(deps(), {
+      eventId: event.id,
+      name: "  Alice  ",
+      rollNo: "  CS-01  ",
+      gender: "female",
+      photo: { body: makePng(), contentType: "image/png" },
+    });
+    const bob = await createCandidate(deps(), {
+      eventId: event.id,
+      name: "Bob",
+      rollNo: "CS-02",
+      gender: "male",
+      photo: { body: makeJpeg(), contentType: "image/jpeg" },
+    });
+    expect(alice).toMatchObject({
+      eventId: event.id,
+      name: "Alice",
+      rollNo: "CS-01",
+      gender: "female",
+    });
+
+    // Same rollNo in another Event is allowed
+    const otherAlice = await createCandidate(deps(), {
+      eventId: otherEvent.id,
+      name: "Alice Other",
+      rollNo: "cs-01",
+      gender: "female",
+      photo: { body: makeWebp(), contentType: "image/webp" },
+    });
+    expect(otherAlice.eventId).toBe(otherEvent.id);
+
+    // Duplicate case-insensitive rollNo in same Event is rejected without uploading
+    const putsBeforeDup = storage.putCalls.length;
+    await expect(
+      createCandidate(deps(), {
+        eventId: event.id,
+        name: "Duplicate Alice",
+        rollNo: "cs-01",
+        gender: "female",
+        photo: { body: makeJpeg(), contentType: "image/jpeg" },
+      }),
+    ).rejects.toMatchObject({ code: "DUPLICATE_ROLL_NO", status: 409 });
+    expect(storage.putCalls).toHaveLength(putsBeforeDup);
+
+    // Direct DB unique index also rejects case-insensitive duplicate rollNo
+    await expect(
+      ctx.db.execute(
+        sql`INSERT INTO candidates (event_id, name, roll_no, gender, photo_key, photo_url) VALUES (${event.id}, 'Direct', 'Cs-01', 'male', 'k', 'https://example.com/k')`,
+      ),
+    ).rejects.toThrow();
+
+    // Renaming rollNo to another candidate's rollNo (case-insensitive) is rejected
+    await expect(
+      updateCandidate(deps(), {
+        eventId: event.id,
+        id: bob.id,
+        rollNo: "CS-01",
+      }),
+    ).rejects.toMatchObject({ code: "DUPLICATE_ROLL_NO", status: 409 });
+
+    // Cross-event update/delete rejected as NOT_FOUND
+    await expect(
+      updateCandidate(deps(), {
+        eventId: otherEvent.id,
+        id: alice.id,
+        name: "Wrong Event",
+      }),
+    ).rejects.toMatchObject({ code: "NOT_FOUND", status: 404 });
+    await expect(
+      deleteCandidate(deps(), { eventId: otherEvent.id, id: alice.id }),
+    ).rejects.toMatchObject({ code: "NOT_FOUND", status: 404 });
+  });
+
+  it("cleans up stored photos on replace, Candidate delete, and Event delete (best-effort on failure)", async () => {
+    const event = await createEvent(deps(), { name: "2026 Welcome" });
+    const otherEvent = await createEvent(deps(), { name: "2027 Welcome" });
+
+    const alice = await createCandidate(deps(), {
+      eventId: event.id,
+      name: "Alice",
+      rollNo: "CS-01",
+      gender: "female",
+      photo: { body: makePng(), contentType: "image/png" },
+    });
+    const bob = await createCandidate(deps(), {
+      eventId: event.id,
+      name: "Bob",
+      rollNo: "CS-02",
+      gender: "male",
+      photo: { body: makeJpeg(), contentType: "image/jpeg" },
+    });
+    const carol = await createCandidate(deps(), {
+      eventId: event.id,
+      name: "Carol",
+      rollNo: "CS-03",
+      gender: "female",
+      photo: { body: makeWebp(), contentType: "image/webp" },
+    });
+    const dave = await createCandidate(deps(), {
+      eventId: otherEvent.id,
+      name: "Dave",
+      rollNo: "CS-01",
+      gender: "male",
+      photo: { body: makeJpeg(), contentType: "image/jpeg" },
+    });
+
+    // Event summaries reflect accurate candidateCount
+    const eventSummary = await getEventById(deps(), { id: event.id });
+    expect(eventSummary.candidateCount).toBe(3);
+    const listedEvents = await listEvents(deps());
+    expect(
+      listedEvents.find((item) => item.id === event.id)?.candidateCount,
+    ).toBe(3);
+    expect(
+      listedEvents.find((item) => item.id === otherEvent.id)?.candidateCount,
+    ).toBe(1);
+
+    // Updating metadata only preserves existing photo without extra upload or delete
+    const renamedAlice = await updateCandidate(deps(), {
+      eventId: event.id,
+      id: alice.id,
+      name: "Alice M.",
+      rollNo: "cs-01",
+      gender: "female",
+    });
+    expect(renamedAlice).toMatchObject({
+      name: "Alice M.",
+      rollNo: "cs-01",
+      photoKey: alice.photoKey,
+      photoUrl: alice.photoUrl,
+    });
+    expect(storage.putCalls).toHaveLength(4);
+    expect(storage.deleteCalls).toHaveLength(0);
+
+    // Replacing photo uploads new object and deletes previous key
+    const replacedAlice = await updateCandidate(deps(), {
+      eventId: event.id,
+      id: alice.id,
+      photo: { body: makeJpeg(), contentType: "image/jpeg" },
+    });
+    expect(replacedAlice.photoKey).not.toBe(alice.photoKey);
+    expect(storage.objects.has(alice.photoKey)).toBe(false);
+    expect(storage.objects.has(replacedAlice.photoKey)).toBe(true);
+    expect(storage.deleteCalls).toEqual([alice.photoKey]);
+
+    // Deleting a single Candidate removes its row and stored photo
+    expect(
+      await deleteCandidate(deps(), { eventId: event.id, id: bob.id }),
+    ).toEqual({ deletedId: bob.id });
+    expect(storage.objects.has(bob.photoKey)).toBe(false);
+    expect(storage.deleteCalls).toEqual([alice.photoKey, bob.photoKey]);
+
+    // Deleting an Event cascades DB rows and deletes all remaining Candidates' photos
+    // Even if one storage delete fails, DB delete still succeeds and logs error
+    const consoleErrorSpy = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => {});
+    const originalDelete = storage.delete.bind(storage);
+    storage.delete = async (key: string) => {
+      if (key === carol.photoKey) {
+        storage.deleteCalls.push(key);
+        throw new Error("Simulated S3 transient failure");
+      }
+      return originalDelete(key);
+    };
+
+    try {
+      await deleteEvent(deps(), { id: event.id });
+    } finally {
+      storage.delete = originalDelete;
+    }
+
+    expect(consoleErrorSpy).toHaveBeenCalledTimes(1);
+    consoleErrorSpy.mockRestore();
+
+    expect(storage.deleteCalls).toContain(replacedAlice.photoKey);
+    expect(storage.deleteCalls).toContain(carol.photoKey);
+    expect(storage.objects.has(replacedAlice.photoKey)).toBe(false);
+    // Unrelated event's candidate and photo remain intact
+    expect(storage.objects.has(dave.photoKey)).toBe(true);
+
+    const remainingRows = await ctx.db
+      .select()
+      .from(candidates)
+      .where(eq(candidates.eventId, event.id));
+    expect(remainingRows).toHaveLength(0);
+  });
+
+  it("permanently locks Candidate mutations once voting starts or hasOpenedVoting=true (even after closing)", async () => {
+    const scheduledEvent = await createEvent(deps(), {
+      name: "Scheduled Event",
+      startsAt: new Date("2026-12-05T10:00:00.000Z"),
+    });
+    const alice = await createCandidate(deps(), {
+      eventId: scheduledEvent.id,
+      name: "Alice",
+      rollNo: "CS-01",
+      gender: "female",
+      photo: { body: makeJpeg(), contentType: "image/jpeg" },
+    });
+
+    const putsBeforeLock = storage.putCalls.length;
+    const deletesBeforeLock = storage.deleteCalls.length;
+
+    const afterStartDeps = deps({
+      now: new Date("2026-12-05T10:00:00.000Z"),
+    });
+    for (const call of [
+      () =>
+        createCandidate(afterStartDeps, {
+          eventId: scheduledEvent.id,
+          name: "Bob",
+          rollNo: "CS-02",
+          gender: "male",
+          photo: { body: makePng(), contentType: "image/png" },
+        }),
+      () =>
+        updateCandidate(afterStartDeps, {
+          eventId: scheduledEvent.id,
+          id: alice.id,
+          name: "Alice Edited",
+          photo: { body: makeWebp(), contentType: "image/webp" },
+        }),
+      () =>
+        deleteCandidate(afterStartDeps, {
+          eventId: scheduledEvent.id,
+          id: alice.id,
+        }),
+    ]) {
+      await expect(call()).rejects.toMatchObject({
+        code: "ROSTER_LOCKED",
+        status: 409,
+      });
+    }
+
+    // Manual open and closed-after-opening stay permanently locked
+    const manualEvent = await createEvent(deps(), { name: "Manual Event" });
+    const bob = await createCandidate(deps(), {
+      eventId: manualEvent.id,
+      name: "Bob",
+      rollNo: "CS-01",
+      gender: "male",
+      photo: { body: makeJpeg(), contentType: "image/jpeg" },
+    });
+    const putsAfterBob = storage.putCalls.length;
+
+    for (const state of [
+      { manualState: "open" as const, hasOpenedVoting: false },
+      { manualState: "closed" as const, hasOpenedVoting: true },
+    ]) {
+      await ctx.db
+        .update(events)
+        .set(state)
+        .where(eq(events.id, manualEvent.id));
+
+      for (const call of [
+        () =>
+          createCandidate(deps(), {
+            eventId: manualEvent.id,
+            name: "Carol",
+            rollNo: "CS-02",
+            gender: "female",
+            photo: { body: makePng(), contentType: "image/png" },
+          }),
+        () =>
+          updateCandidate(deps(), {
+            eventId: manualEvent.id,
+            id: bob.id,
+            name: "Bob Edited",
+          }),
+        () =>
+          deleteCandidate(deps(), {
+            eventId: manualEvent.id,
+            id: bob.id,
+          }),
+      ]) {
+        await expect(call()).rejects.toMatchObject({
+          code: "ROSTER_LOCKED",
+          status: 409,
+        });
+      }
+    }
+
+    expect(putsBeforeLock).toBe(1);
+    expect(storage.putCalls).toHaveLength(putsAfterBob);
+    expect(storage.deleteCalls).toHaveLength(deletesBeforeLock);
+  });
+});

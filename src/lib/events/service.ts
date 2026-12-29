@@ -1,7 +1,9 @@
-import { desc, eq, sql } from "drizzle-orm";
+import { count, desc, eq, sql } from "drizzle-orm";
 import type { Database } from "@/db";
-import { type EventRow, events, titles } from "@/db/schema";
+import { candidates, type EventRow, events, titles } from "@/db/schema";
 import { requireAdmin, type SessionInfo } from "@/lib/auth/admin-guard";
+import { deleteStorageObjectsBestEffort } from "@/lib/storage/neon-s3";
+import type { ObjectStorage } from "@/lib/storage/types";
 import { type Gender, isValidGender } from "@/lib/titles/constants";
 import {
   type EventManualState,
@@ -137,7 +139,23 @@ export async function listEvents(
     .from(events)
     .orderBy(desc(events.isFeatured), desc(events.createdAt), desc(events.id));
 
-  return rows.map((row) => toAdminEventSummary(row, now));
+  const candidateCountRows = await deps.db
+    .select({
+      eventId: candidates.eventId,
+      candidateCount: count(candidates.id),
+    })
+    .from(candidates)
+    .groupBy(candidates.eventId);
+
+  const candidateCounts = new Map(
+    candidateCountRows.map((row) => [row.eventId, Number(row.candidateCount)]),
+  );
+
+  return rows.map((row) =>
+    toAdminEventSummary(row, now, {
+      candidateCount: candidateCounts.get(row.id) ?? 0,
+    }),
+  );
 }
 
 export async function getEventById(
@@ -158,7 +176,14 @@ export async function getEventById(
     throw new EventError("NOT_FOUND", "Event not found");
   }
 
-  return toAdminEventSummary(row, now);
+  const [countRow] = await deps.db
+    .select({ candidateCount: count(candidates.id) })
+    .from(candidates)
+    .where(eq(candidates.eventId, row.id));
+
+  return toAdminEventSummary(row, now, {
+    candidateCount: Number(countRow?.candidateCount ?? 0),
+  });
 }
 
 function normalizeInitialTitles(
@@ -357,22 +382,47 @@ export async function setFeaturedEvent(
 }
 
 export async function deleteEvent(
-  deps: EventDeps,
+  deps: EventDeps & { storage: ObjectStorage },
   input: { id: string },
 ): Promise<{ deletedId: string; wasFeatured: boolean }> {
   requireAdmin(deps.session);
   assertValidEventId(input.id);
 
-  const [deleted] = await deps.db
-    .delete(events)
-    .where(eq(events.id, input.id))
-    .returning({ id: events.id, isFeatured: events.isFeatured });
+  const result = await deps.db.transaction(async (tx) => {
+    const [existing] = await tx
+      .select({ id: events.id, isFeatured: events.isFeatured })
+      .from(events)
+      .where(eq(events.id, input.id))
+      .for("update")
+      .limit(1);
 
-  if (!deleted) {
-    throw new EventError("NOT_FOUND", "Event not found");
+    if (!existing) {
+      throw new EventError("NOT_FOUND", "Event not found");
+    }
+
+    const candidatePhotos = await tx
+      .select({ photoKey: candidates.photoKey })
+      .from(candidates)
+      .where(eq(candidates.eventId, input.id));
+
+    await tx.delete(events).where(eq(events.id, input.id));
+
+    return {
+      deletedId: existing.id,
+      wasFeatured: existing.isFeatured,
+      photoKeys: candidatePhotos.map((row) => row.photoKey),
+    };
+  });
+
+  if (result.photoKeys.length > 0) {
+    await deleteStorageObjectsBestEffort(
+      deps.storage,
+      result.photoKeys,
+      `deleteEvent:${result.deletedId}`,
+    );
   }
 
-  return { deletedId: deleted.id, wasFeatured: deleted.isFeatured };
+  return { deletedId: result.deletedId, wasFeatured: result.wasFeatured };
 }
 
 export async function getFeaturedEventSummary(

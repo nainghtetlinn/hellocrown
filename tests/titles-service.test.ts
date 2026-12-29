@@ -266,7 +266,7 @@ describe("titles service", () => {
     ).toEqual([bestSmile.id, king.id]);
 
     // Deleting the Event cascades and removes all remaining Titles
-    await deleteEvent(deps, { id: event.id });
+    await deleteEvent({ ...deps, storage: ctx.storage }, { id: event.id });
     const remainingRows = await ctx.db
       .select()
       .from(titles)

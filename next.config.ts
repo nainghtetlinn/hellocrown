@@ -5,6 +5,9 @@ const nextConfig: NextConfig = {
   serverExternalPackages: ["drizzle-orm"],
   experimental: {
     agentFeedback: true,
+    serverActions: {
+      bodySizeLimit: "7mb",
+    },
   },
   cacheComponents: true,
   partialPrefetching: true,

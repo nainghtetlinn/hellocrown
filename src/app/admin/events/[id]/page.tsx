@@ -6,9 +6,11 @@ import { EventStatusBadge } from "@/components/event-status-badge";
 import { getDb } from "@/db";
 import { isAdminSession } from "@/lib/auth/admin-guard";
 import { getServerSession } from "@/lib/auth/session";
+import { listCandidates } from "@/lib/candidates/service";
 import { EventError, getEventById } from "@/lib/events/service";
 import { listTitles } from "@/lib/titles/service";
 import { SignOutButton } from "../../sign-out-button";
+import { CandidatesManager } from "./candidates-manager";
 import { TitlesManager } from "./titles-manager";
 
 async function EventDetailContent({
@@ -53,7 +55,16 @@ async function EventDetailContent({
     throw error;
   }
 
-  const eventTitles = await listTitles({ db, session }, { eventId: event.id });
+  const [eventTitles, eventCandidates] = await Promise.all([
+    listTitles({ db, session }, { eventId: event.id }),
+    listCandidates({ db, session }, { eventId: event.id }),
+  ]);
+
+  const serializedCandidates = eventCandidates.map((candidate) => ({
+    ...candidate,
+    createdAt: candidate.createdAt.toISOString(),
+    updatedAt: candidate.updatedAt.toISOString(),
+  }));
 
   return (
     <div className="flex flex-1 flex-col">
@@ -103,6 +114,12 @@ async function EventDetailContent({
         <TitlesManager
           eventId={event.id}
           initialTitles={eventTitles}
+          isRosterLocked={event.isRosterLocked}
+        />
+
+        <CandidatesManager
+          eventId={event.id}
+          initialCandidates={serializedCandidates}
           isRosterLocked={event.isRosterLocked}
         />
       </main>
