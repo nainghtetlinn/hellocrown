@@ -11,6 +11,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest",
     "test:run": "vitest run",
+    "test:unit": "vitest run tests/admin-guard.test.ts tests/event-state-machine.test.ts",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "sh -c 'set -a && [ -f .env ] && . ./.env; set +a && drizzle-kit migrate'",
     "prepare": "husky"

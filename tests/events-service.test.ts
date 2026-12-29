@@ -26,6 +26,7 @@ describe("events service", () => {
 
   beforeAll(async () => {
     ctx = await createTestContext({
+      schemaName: "test_events",
       session: adminSession(),
       now: FIXED_NOW,
     });

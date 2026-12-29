@@ -40,6 +40,7 @@ describe("test harness & Postgres migrations", () => {
     const storage = createFakeStorage();
 
     const ctx = await createTestContext({
+      schemaName: "test_harness",
       session: customSession,
       storage,
       now: fixedNow,

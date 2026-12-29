@@ -63,6 +63,7 @@ describe("candidates service", () => {
 
   beforeAll(async () => {
     ctx = await createTestContext({
+      schemaName: "test_candidates",
       session: adminSession(),
       now: FIXED_NOW,
     });
