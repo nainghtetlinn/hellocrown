@@ -24,6 +24,14 @@ export function formatEventDateTime(iso: string): string {
   }).format(new Date(iso));
 }
 
+export function formatEventTime(iso: string): string {
+  return new Intl.DateTimeFormat(undefined, {
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+  }).format(new Date(iso));
+}
+
 export function validateScheduleWindowInputs(
   startsInput: string,
   endsInput: string,

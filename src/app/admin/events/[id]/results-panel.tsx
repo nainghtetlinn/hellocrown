@@ -1,11 +1,11 @@
 "use client";
 
 import { BarChart3, Lock, RefreshCw } from "lucide-react";
-import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { CandidatePhoto } from "@/components/candidate-photo";
 import { GenderBadge } from "@/components/gender-badge";
 import { Button } from "@/components/ui/button";
+import { formatEventTime } from "@/lib/events/datetime";
 import type { AdminEventResults } from "@/lib/events/results";
 import { getEventResultsAction } from "./actions";
 
@@ -16,7 +16,6 @@ export function ResultsPanel({
   initialResults: AdminEventResults;
   initialFetchedAt: string;
 }) {
-  const router = useRouter();
   const [results, setResults] = useState<AdminEventResults>(initialResults);
   const [lastUpdated, setLastUpdated] = useState<string>(initialFetchedAt);
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -40,7 +39,6 @@ export function ResultsPanel({
       }
       setResults(response.results);
       setLastUpdated(new Date().toISOString());
-      router.refresh();
     } catch {
       setError("Network error while refreshing results. Please try again.");
     } finally {
@@ -48,11 +46,7 @@ export function ResultsPanel({
     }
   }
 
-  const formattedUpdatedAt = new Date(lastUpdated).toLocaleTimeString([], {
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-  });
+  const formattedUpdatedAt = formatEventTime(lastUpdated);
 
   return (
     <section
@@ -202,7 +196,7 @@ export function ResultsPanel({
                                 <span className="truncate text-sm font-medium">
                                   {candidate.name}
                                 </span>
-                                {candidate.isTied ? (
+                                {candidate.isTied && candidate.voteCount > 0 ? (
                                   <span className="rounded-full border border-amber-500/30 bg-amber-500/10 px-1.5 py-0.5 text-[10px] font-medium text-amber-800 dark:text-amber-200">
                                     Tie
                                   </span>

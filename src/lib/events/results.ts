@@ -4,7 +4,7 @@ import { ballots, candidates, events, titleChoices, titles } from "@/db/schema";
 import { requireAdmin, type SessionInfo } from "@/lib/auth/admin-guard";
 import type { Gender } from "@/lib/titles/constants";
 import { normalizeUuid } from "@/lib/uuid";
-import { EventError } from "./service";
+import { EventError, groupCandidatesByGender } from "./service";
 
 export type EventResultsDeps = {
   db: Database;
@@ -144,26 +144,7 @@ export async function getEventResults(
     byCandidate.set(row.candidateId, Number(row.voteCount));
   }
 
-  const candidatesByGender: Record<
-    Gender,
-    Array<{
-      id: string;
-      name: string;
-      rollNo: string;
-      photoUrl: string;
-    }>
-  > = {
-    male: [],
-    female: [],
-  };
-  for (const candidate of candidateRows) {
-    candidatesByGender[candidate.gender].push({
-      id: candidate.id,
-      name: candidate.name,
-      rollNo: candidate.rollNo,
-      photoUrl: candidate.photoUrl,
-    });
-  }
+  const candidatesByGender = groupCandidatesByGender(candidateRows);
 
   const titleTallies: TitleTally[] = titleRows.map((title) => {
     const countsForTitle = votesByTitle.get(title.id);

@@ -536,6 +536,19 @@ export async function deleteEvent(
   return { deletedId: result.deletedId, wasFeatured: result.wasFeatured };
 }
 
+export function groupCandidatesByGender<T extends { gender: Gender }>(
+  rows: T[],
+): Record<Gender, Array<Omit<T, "gender">>> {
+  const grouped: Record<Gender, Array<Omit<T, "gender">>> = {
+    male: [],
+    female: [],
+  };
+  for (const { gender, ...rest } of rows) {
+    grouped[gender].push(rest);
+  }
+  return grouped;
+}
+
 export async function getFeaturedEventPublicView(
   deps: PublicEventDeps,
 ): Promise<FeaturedEventPublicView | null> {
@@ -602,18 +615,7 @@ export async function getFeaturedEventPublicView(
       .orderBy(asc(candidates.createdAt), asc(candidates.id)),
   ]);
 
-  const candidatesByGender: Record<Gender, PublicCandidate[]> = {
-    male: [],
-    female: [],
-  };
-  for (const candidate of candidateRows) {
-    candidatesByGender[candidate.gender].push({
-      id: candidate.id,
-      name: candidate.name,
-      rollNo: candidate.rollNo,
-      photoUrl: candidate.photoUrl,
-    });
-  }
+  const candidatesByGender = groupCandidatesByGender(candidateRows);
 
   const publicTitles: PublicTitle[] = [];
   for (const title of titleRows) {
