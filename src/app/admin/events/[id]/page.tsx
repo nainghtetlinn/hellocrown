@@ -11,10 +11,12 @@ import { isAdminSession } from "@/lib/auth/admin-guard";
 import { getServerSession } from "@/lib/auth/session";
 import { serializeCandidate } from "@/lib/candidates/serialize";
 import { listCandidates } from "@/lib/candidates/service";
+import { getEventResults } from "@/lib/events/results";
 import { EventError, getEventById } from "@/lib/events/service";
 import { listTitles } from "@/lib/titles/service";
 import { SignOutButton } from "../../sign-out-button";
 import { CandidatesManager } from "./candidates-manager";
+import { ResultsPanel } from "./results-panel";
 import { ScheduleControl } from "./schedule-control";
 import { TitlesManager } from "./titles-manager";
 
@@ -60,12 +62,14 @@ async function EventDetailContent({
     throw error;
   }
 
-  const [eventTitles, eventCandidates] = await Promise.all([
+  const [eventTitles, eventCandidates, eventResults] = await Promise.all([
     listTitles({ db, session }, { eventId: event.id }),
     listCandidates({ db, session }, { eventId: event.id }),
+    getEventResults({ db, session }, { eventId: event.id }),
   ]);
 
   const serializedCandidates = eventCandidates.map(serializeCandidate);
+  const fetchedAtIso = new Date().toISOString();
 
   return (
     <div className="flex flex-1 flex-col">
@@ -140,6 +144,11 @@ async function EventDetailContent({
             manualState: event.manualState,
             status: event.status,
           }}
+        />
+
+        <ResultsPanel
+          initialResults={eventResults}
+          initialFetchedAt={fetchedAtIso}
         />
 
         <TitlesManager

@@ -1,6 +1,12 @@
 import { asc, count, desc, eq, sql } from "drizzle-orm";
 import type { Database } from "@/db";
-import { candidates, type EventRow, events, titles } from "@/db/schema";
+import {
+  ballots,
+  candidates,
+  type EventRow,
+  events,
+  titles,
+} from "@/db/schema";
 import { requireAdmin, type SessionInfo } from "@/lib/auth/admin-guard";
 import { deleteStorageObjectsBestEffort } from "@/lib/storage/cleanup";
 import type { ObjectStorage } from "@/lib/storage/types";
@@ -168,21 +174,34 @@ export async function listEvents(
     .from(events)
     .orderBy(desc(events.isFeatured), desc(events.createdAt), desc(events.id));
 
-  const candidateCountRows = await deps.db
-    .select({
-      eventId: candidates.eventId,
-      candidateCount: count(candidates.id),
-    })
-    .from(candidates)
-    .groupBy(candidates.eventId);
+  const [candidateCountRows, ballotCountRows] = await Promise.all([
+    deps.db
+      .select({
+        eventId: candidates.eventId,
+        candidateCount: count(candidates.id),
+      })
+      .from(candidates)
+      .groupBy(candidates.eventId),
+    deps.db
+      .select({
+        eventId: ballots.eventId,
+        ballotCount: count(ballots.id),
+      })
+      .from(ballots)
+      .groupBy(ballots.eventId),
+  ]);
 
   const candidateCounts = new Map(
     candidateCountRows.map((row) => [row.eventId, Number(row.candidateCount)]),
+  );
+  const ballotCounts = new Map(
+    ballotCountRows.map((row) => [row.eventId, Number(row.ballotCount)]),
   );
 
   return rows.map((row) =>
     toAdminEventSummary(row, now, {
       candidateCount: candidateCounts.get(row.id) ?? 0,
+      ballotCount: ballotCounts.get(row.id) ?? 0,
     }),
   );
 }
@@ -205,13 +224,20 @@ export async function getEventById(
     throw new EventError("NOT_FOUND", "Event not found");
   }
 
-  const [countRow] = await deps.db
-    .select({ candidateCount: count(candidates.id) })
-    .from(candidates)
-    .where(eq(candidates.eventId, row.id));
+  const [candidateCountRows, ballotCountRows] = await Promise.all([
+    deps.db
+      .select({ candidateCount: count(candidates.id) })
+      .from(candidates)
+      .where(eq(candidates.eventId, row.id)),
+    deps.db
+      .select({ ballotCount: count(ballots.id) })
+      .from(ballots)
+      .where(eq(ballots.eventId, row.id)),
+  ]);
 
   return toAdminEventSummary(row, now, {
-    candidateCount: Number(countRow?.candidateCount ?? 0),
+    candidateCount: Number(candidateCountRows[0]?.candidateCount ?? 0),
+    ballotCount: Number(ballotCountRows[0]?.ballotCount ?? 0),
   });
 }
 

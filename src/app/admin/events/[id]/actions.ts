@@ -19,6 +19,8 @@ import {
   deleteCandidate,
   updateCandidate,
 } from "@/lib/candidates/service";
+import { type AdminEventResults, getEventResults } from "@/lib/events/results";
+import { EventError } from "@/lib/events/service";
 import { getObjectStorage } from "@/lib/storage/neon-s3";
 import {
   createTitle,
@@ -32,7 +34,11 @@ import {
 export type RosterActionFailure = {
   ok: false;
   error: string;
-  code?: AuthError["code"] | TitleError["code"] | CandidateError["code"];
+  code?:
+    | AuthError["code"]
+    | EventError["code"]
+    | TitleError["code"]
+    | CandidateError["code"];
 };
 
 export type RosterActionResult<T = unknown> =
@@ -45,6 +51,7 @@ export type CandidateActionResult<T = unknown> = RosterActionResult<T>;
 function toActionError(error: unknown): RosterActionFailure {
   if (
     error instanceof AuthError ||
+    error instanceof EventError ||
     error instanceof TitleError ||
     error instanceof CandidateError
   ) {
@@ -209,4 +216,20 @@ export async function deleteCandidateAction(input: {
     );
     return { eventId: input.eventId, data: result };
   });
+}
+
+export async function getEventResultsAction(input: {
+  eventId: string;
+}): Promise<RosterActionResult<{ results: AdminEventResults }>> {
+  try {
+    const session = await getServerSession();
+    requireAdmin(session);
+    const results = await getEventResults(
+      { db: getDb(), session: session! },
+      input,
+    );
+    return { ok: true, results };
+  } catch (error) {
+    return toActionError(error);
+  }
 }
