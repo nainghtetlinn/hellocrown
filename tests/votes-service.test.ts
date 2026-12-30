@@ -459,9 +459,9 @@ describe("submitVote", () => {
       .from(votes)
       .where(eq(votes.eventId, first.event.id));
     expect(firstEventVotes).toHaveLength(4);
-    expect(firstEventVotes.filter((b) => b.voterIp === sharedIp)).toHaveLength(
-      3,
-    );
+    expect(
+      firstEventVotes.filter((vote) => vote.voterIp === sharedIp),
+    ).toHaveLength(3);
   });
 
   it("serializes concurrent submissions racing at the 3-Vote raw IP cap", async () => {
