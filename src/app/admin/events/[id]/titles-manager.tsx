@@ -434,7 +434,7 @@ export function TitlesManager({
             </p>
             <p className="mt-0.5 text-amber-800/90 dark:text-amber-200/90">
               Titles cannot be added, renamed, reordered, or deleted while
-              voting is active. Close voting first to make changes.
+              voting is open. Close voting first to make changes.
             </p>
           </div>
         </output>

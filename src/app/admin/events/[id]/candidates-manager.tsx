@@ -541,7 +541,7 @@ export function CandidatesManager({
             </p>
             <p className="mt-0.5 text-amber-800/90 dark:text-amber-200/90">
               Candidates cannot be added, edited, or deleted while voting is
-              active. Close voting first to make changes.
+              open. Close voting first to make changes.
             </p>
           </div>
         </output>

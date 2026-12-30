@@ -116,8 +116,8 @@ async function EventDetailContent({
                 Titles.
               </p>
               <p className="mt-0.5 text-amber-800/90 dark:text-amber-200/90">
-                Candidates and Titles are locked while voting is active. Toggle
-                voting off above to make changes, then reopen voting when ready.
+                Candidates and Titles are locked while voting is open. Toggle
+                voting off below to make changes, then reopen voting when ready.
               </p>
             </div>
           </output>
