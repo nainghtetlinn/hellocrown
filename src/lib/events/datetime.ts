@@ -1,3 +1,5 @@
+import { resolveVotingStatus, type VotingWindowInput } from "./state-machine";
+
 function pad2(n: number): string {
   return String(n).padStart(2, "0");
 }
@@ -112,4 +114,20 @@ export function formatCountdown(remainingMs: number): string {
     return `${pad2(hours)}h ${pad2(minutes)}m ${pad2(seconds)}s`;
   }
   return `${pad2(minutes)}m ${pad2(seconds)}s`;
+}
+
+export function getVotingTimingLabel(
+  input: VotingWindowInput,
+  now: Date,
+): string | null {
+  const status = resolveVotingStatus(input, now);
+  if (status === "open") {
+    return input.endsAt
+      ? `Closes ${formatEventDateTime(input.endsAt.toISOString())}`
+      : "Ends manually";
+  }
+  if (input.endsAt !== null && input.endsAt <= now) {
+    return `Ended ${formatEventDateTime(input.endsAt.toISOString())}`;
+  }
+  return null;
 }

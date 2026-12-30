@@ -53,8 +53,8 @@ async function CreateEventContent() {
               Create Event
             </h1>
             <p className="mt-1 text-sm text-muted-foreground">
-              Fill out the details below. You will be taken straight to manage
-              candidates and schedule after creating it.
+              Fill out the details below. New events start Closed until you
+              start voting.
             </p>
           </div>
         </div>

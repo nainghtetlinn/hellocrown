@@ -9,10 +9,6 @@ import { GenderSelect } from "@/components/gender-select";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
-  localDateTimeInputToIso,
-  validateScheduleWindowInputs,
-} from "@/lib/events/datetime";
-import {
   type Gender,
   PRESET_TITLES,
   type TitleDraft,
@@ -23,8 +19,6 @@ export function CreateEventForm() {
   const router = useRouter();
 
   const [name, setName] = useState("");
-  const [startsAt, setStartsAt] = useState("");
-  const [endsAt, setEndsAt] = useState("");
   const [selectedPresetNames, setSelectedPresetNames] = useState<string[]>([]);
   const [customTitles, setCustomTitles] = useState<TitleDraft[]>([]);
   const [customTitleName, setCustomTitleName] = useState("");
@@ -92,20 +86,6 @@ export function CreateEventForm() {
       return;
     }
 
-    const startsIso = localDateTimeInputToIso(startsAt);
-    const endsIso = localDateTimeInputToIso(endsAt);
-
-    const windowError = validateScheduleWindowInputs(
-      startsAt,
-      endsAt,
-      startsIso,
-      endsIso,
-    );
-    if (windowError) {
-      setCreateError(windowError);
-      return;
-    }
-
     if (customTitleName.trim()) {
       setCustomTitleError(
         'Click "Add custom" to include this title, or clear the field before creating the event.',
@@ -124,8 +104,6 @@ export function CreateEventForm() {
     try {
       const result = await createEventAction({
         name: trimmedName,
-        startsAt: startsIso,
-        endsAt: endsIso,
         titles: initialTitles,
       });
 
@@ -176,49 +154,6 @@ export function CreateEventForm() {
         <div>
           <span className="text-xs font-semibold tracking-wider text-primary">
             02
-          </span>
-          <h2 className="mt-0.5 text-sm font-semibold">Voting schedule</h2>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Optionally set when voting opens and closes. Leave blank to keep it
-            as a Draft.
-          </p>
-        </div>
-
-        <div className="grid gap-4 sm:grid-cols-2">
-          <div className="flex flex-col gap-1.5">
-            <label htmlFor="event-starts-at" className="text-sm font-medium">
-              Start time <span className="text-muted-foreground">(opt.)</span>
-            </label>
-            <Input
-              id="event-starts-at"
-              name="startsAt"
-              type="datetime-local"
-              value={startsAt}
-              onChange={(e) => setStartsAt(e.target.value)}
-              disabled={isCreating}
-            />
-          </div>
-
-          <div className="flex flex-col gap-1.5">
-            <label htmlFor="event-ends-at" className="text-sm font-medium">
-              End time <span className="text-muted-foreground">(opt.)</span>
-            </label>
-            <Input
-              id="event-ends-at"
-              name="endsAt"
-              type="datetime-local"
-              value={endsAt}
-              onChange={(e) => setEndsAt(e.target.value)}
-              disabled={isCreating}
-            />
-          </div>
-        </div>
-      </section>
-
-      <section className="grid gap-4 border-t py-7 md:grid-cols-[220px_1fr] md:gap-8">
-        <div>
-          <span className="text-xs font-semibold tracking-wider text-primary">
-            03
           </span>
           <h2 className="mt-0.5 text-sm font-semibold">Titles</h2>
           <p className="mt-1 text-sm text-muted-foreground">

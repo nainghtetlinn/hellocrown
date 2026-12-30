@@ -13,8 +13,9 @@ import { buttonVariants } from "@/components/ui/button";
 import { getDb } from "@/db";
 import { isAdminSession } from "@/lib/auth/admin-guard";
 import { getServerSession } from "@/lib/auth/session";
-import { formatEventDateTime } from "@/lib/events/datetime";
+import { getVotingTimingLabel } from "@/lib/events/datetime";
 import { type AdminEventSummary, listEvents } from "@/lib/events/service";
+import { resolveVotingStatus } from "@/lib/events/state-machine";
 import { cn } from "@/lib/utils";
 import { AdminHeader } from "./admin-header";
 import { FeaturedEventToggle } from "./featured-event-toggle";
@@ -24,22 +25,17 @@ function plural(count: number, singular: string, pluralForm: string): string {
   return count === 1 ? singular : pluralForm;
 }
 
-function formatScheduleRange(event: AdminEventSummary): string {
-  if (!event.startsAt && !event.endsAt) {
-    return "No schedule set";
-  }
-  const start = event.startsAt
-    ? formatEventDateTime(event.startsAt.toISOString())
-    : null;
-  const end = event.endsAt
-    ? formatEventDateTime(event.endsAt.toISOString())
-    : null;
-  if (start && end) return `${start} – ${end}`;
-  if (start) return `Starts ${start}`;
-  return `Ends ${end}`;
-}
+function EventCard({
+  event,
+  serverNow,
+}: {
+  event: AdminEventSummary;
+  serverNow: Date;
+}) {
+  const windowInput = { isOpen: event.isOpen, endsAt: event.endsAt };
+  const votingStatus = resolveVotingStatus(windowInput, serverNow);
+  const timingLabel = getVotingTimingLabel(windowInput, serverNow);
 
-function EventCard({ event }: { event: AdminEventSummary }) {
   return (
     <article
       className={cn(
@@ -50,7 +46,7 @@ function EventCard({ event }: { event: AdminEventSummary }) {
       )}
     >
       <div className="flex items-center justify-between gap-2">
-        <EventStatusBadge status={event.status} />
+        <EventStatusBadge status={votingStatus} />
         <FeaturedEventToggle
           eventId={event.id}
           eventName={event.name}
@@ -60,13 +56,15 @@ function EventCard({ event }: { event: AdminEventSummary }) {
 
       <h2 className="text-base font-semibold tracking-tight">{event.name}</h2>
 
-      <span
-        className="inline-flex items-center gap-1 text-xs text-muted-foreground"
-        suppressHydrationWarning
-      >
-        <CalendarClock className="size-3.5 shrink-0" aria-hidden="true" />
-        <span>{formatScheduleRange(event)}</span>
-      </span>
+      {timingLabel ? (
+        <span
+          className="inline-flex items-center gap-1 text-xs text-muted-foreground"
+          suppressHydrationWarning
+        >
+          <CalendarClock className="size-3.5 shrink-0" aria-hidden="true" />
+          <span>{timingLabel}</span>
+        </span>
+      ) : null}
 
       <div className="flex flex-wrap gap-x-3.5 gap-y-1 text-xs tabular-nums text-muted-foreground">
         <span>
@@ -102,7 +100,17 @@ function EventCard({ event }: { event: AdminEventSummary }) {
   );
 }
 
-function FeaturedSpotlightCard({ event }: { event: AdminEventSummary }) {
+function FeaturedSpotlightCard({
+  event,
+  serverNow,
+}: {
+  event: AdminEventSummary;
+  serverNow: Date;
+}) {
+  const windowInput = { isOpen: event.isOpen, endsAt: event.endsAt };
+  const votingStatus = resolveVotingStatus(windowInput, serverNow);
+  const timingLabel = getVotingTimingLabel(windowInput, serverNow);
+
   return (
     <article className="grid gap-6 rounded-[22px] border border-primary/30 bg-gradient-to-br from-primary/10 via-card to-card p-6 text-card-foreground shadow-sm sm:p-7 md:grid-cols-[1.3fr_auto] md:items-center">
       <div className="flex flex-col gap-2.5">
@@ -111,18 +119,20 @@ function FeaturedSpotlightCard({ event }: { event: AdminEventSummary }) {
             <Star className="size-3 fill-current" aria-hidden="true" />
             Featured Event
           </span>
-          <EventStatusBadge status={event.status} />
+          <EventStatusBadge status={votingStatus} />
         </div>
 
         <h2 className="text-2xl font-semibold tracking-tight">{event.name}</h2>
 
-        <span
-          className="inline-flex items-center gap-1.5 text-xs text-muted-foreground"
-          suppressHydrationWarning
-        >
-          <CalendarClock className="size-3.5 shrink-0" aria-hidden="true" />
-          <span>{formatScheduleRange(event)}</span>
-        </span>
+        {timingLabel ? (
+          <span
+            className="inline-flex items-center gap-1.5 text-xs text-muted-foreground"
+            suppressHydrationWarning
+          >
+            <CalendarClock className="size-3.5 shrink-0" aria-hidden="true" />
+            <span>{timingLabel}</span>
+          </span>
+        ) : null}
       </div>
 
       <div className="flex flex-col gap-4 md:items-end">
@@ -191,7 +201,8 @@ async function AdminDashboardContent() {
     );
   }
 
-  const events = await listEvents({ db: getDb(), session });
+  const serverNow = new Date();
+  const events = await listEvents({ db: getDb(), session, now: serverNow });
   const featuredEvent = events.find((event) => event.isFeatured) ?? null;
 
   return (
@@ -203,7 +214,7 @@ async function AdminDashboardContent() {
           <div>
             <h1 className="text-2xl font-semibold tracking-tight">Events</h1>
             <p className="mt-1 text-sm text-muted-foreground">
-              Manage fresher welcome events and select one to open its schedule,
+              Manage fresher welcome events and select one to manage its voting,
               candidates, titles, and results.
             </p>
           </div>
@@ -228,7 +239,10 @@ async function AdminDashboardContent() {
         ) : (
           <div className="flex flex-col gap-7">
             {featuredEvent ? (
-              <FeaturedSpotlightCard event={featuredEvent} />
+              <FeaturedSpotlightCard
+                event={featuredEvent}
+                serverNow={serverNow}
+              />
             ) : null}
 
             <section className="flex flex-col gap-3">
@@ -239,7 +253,11 @@ async function AdminDashboardContent() {
               ) : null}
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
                 {events.map((event) => (
-                  <EventCard key={event.id} event={event} />
+                  <EventCard
+                    key={event.id}
+                    event={event}
+                    serverNow={serverNow}
+                  />
                 ))}
               </div>
             </section>
