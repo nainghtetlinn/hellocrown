@@ -112,12 +112,12 @@ async function EventDetailContent({
             <Lock className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
             <div>
               <p className="font-medium">
-                Candidates and Titles are permanently locked
+                Voting is currently open. Close voting to edit Candidates and
+                Titles.
               </p>
               <p className="mt-0.5 text-amber-800/90 dark:text-amber-200/90">
-                Voting has already opened (or started) for this event, so
-                Candidates and Titles can no longer be added, edited, reordered,
-                or deleted — even if voting is currently toggled off.
+                Candidates and Titles are locked while voting is active. Toggle
+                voting off above to make changes, then reopen voting when ready.
               </p>
             </div>
           </output>

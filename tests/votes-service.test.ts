@@ -70,7 +70,6 @@ describe("submitVote", () => {
       startsAt: options?.startsAt ?? null,
       endsAt: options?.endsAt ?? null,
       manualState: options?.manualOpen === false ? null : "open",
-      hasOpenedVoting: options?.manualOpen !== false,
       now: FIXED_NOW,
       titles: [
         { name: "King", gender: "male" },
@@ -141,7 +140,7 @@ describe("submitVote", () => {
     );
   });
 
-  it("allows omitting Titles with zero eligible Candidates and latches hasOpenedVoting when opening via schedule", async () => {
+  it("allows omitting Titles with zero eligible Candidates when opening via schedule", async () => {
     const startsAt = new Date("2026-12-01T11:00:00.000Z");
     const { event, king, mrPopular, bob, charlie } = await seedOpenEvent({
       withEmptyTitle: true,
@@ -149,15 +148,14 @@ describe("submitVote", () => {
       manualOpen: false,
     });
 
-    // Move startsAt into the past via SQL to simulate scheduled window opening with hasOpenedVoting=false
     await ctx.db
       .update(events)
-      .set({ startsAt, hasOpenedVoting: false })
+      .set({ startsAt })
       .where(eq(events.id, event.id));
 
     const before = await getEventById(adminDeps(), { id: event.id });
-    expect(before.hasOpenedVoting).toBe(false);
     expect(before.status).toBe("open");
+    expect(before.isRosterLocked).toBe(true);
 
     await submitVote(
       {
@@ -176,7 +174,7 @@ describe("submitVote", () => {
     );
 
     const after = await getEventById(adminDeps(), { id: event.id });
-    expect(after.hasOpenedVoting).toBe(true);
+    expect(after.voteCount).toBe(1);
     expect(after.isRosterLocked).toBe(true);
   });
 

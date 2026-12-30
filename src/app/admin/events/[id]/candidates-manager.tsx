@@ -536,12 +536,12 @@ export function CandidatesManager({
         <output className="flex items-start gap-3 rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-sm text-amber-900 dark:text-amber-200">
           <Lock className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
           <div>
-            <p className="font-medium">Candidates are permanently locked</p>
+            <p className="font-medium">
+              Voting is currently open. Close voting to edit Candidates.
+            </p>
             <p className="mt-0.5 text-amber-800/90 dark:text-amber-200/90">
-              Voting has already opened (or started) for this event, so
-              Candidates can no longer be added, edited, or deleted — even if
-              voting is currently toggled off. Deleting the entire Event is the
-              only destructive change remaining.
+              Candidates cannot be added, edited, or deleted while voting is
+              active. Close voting first to make changes.
             </p>
           </div>
         </output>

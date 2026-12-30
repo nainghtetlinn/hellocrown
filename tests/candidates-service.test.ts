@@ -23,7 +23,10 @@ import {
   deleteEvent,
   getEventById,
   listEvents,
+  toggleEventVoting,
 } from "@/lib/events/service";
+import { createTitle } from "@/lib/titles/service";
+import { submitVote } from "@/lib/votes/service";
 import {
   adminSession,
   createFakeStorage,
@@ -491,10 +494,11 @@ describe("candidates service", () => {
     expect(remainingRows).toHaveLength(0);
   });
 
-  it("permanently locks Candidate mutations once voting starts or hasOpenedVoting=true (even after closing)", async () => {
+  it("locks Candidate mutations only while voting is open (manual or scheduled) and allows pause-to-edit when draft, scheduled, or closed with Votes", async () => {
     const scheduledEvent = await createEvent(deps(), {
       name: "Scheduled Event",
       startsAt: new Date("2026-12-05T10:00:00.000Z"),
+      endsAt: new Date("2026-12-05T12:00:00.000Z"),
     });
     const alice = await createCandidate(deps(), {
       eventId: scheduledEvent.id,
@@ -507,12 +511,12 @@ describe("candidates service", () => {
     const putsBeforeLock = storage.putCalls.length;
     const deletesBeforeLock = storage.deleteCalls.length;
 
-    const afterStartDeps = deps({
+    const duringWindowDeps = deps({
       now: new Date("2026-12-05T10:00:00.000Z"),
     });
     for (const call of [
       () =>
-        createCandidate(afterStartDeps, {
+        createCandidate(duringWindowDeps, {
           eventId: scheduledEvent.id,
           name: "Bob",
           rollNo: "CS-02",
@@ -520,14 +524,14 @@ describe("candidates service", () => {
           photo: { body: makePng(), contentType: "image/png" },
         }),
       () =>
-        updateCandidate(afterStartDeps, {
+        updateCandidate(duringWindowDeps, {
           eventId: scheduledEvent.id,
           id: alice.id,
           name: "Alice Edited",
           photo: { body: makeWebp(), contentType: "image/webp" },
         }),
       () =>
-        deleteCandidate(afterStartDeps, {
+        deleteCandidate(duringWindowDeps, {
           eventId: scheduledEvent.id,
           id: alice.id,
         }),
@@ -535,11 +539,31 @@ describe("candidates service", () => {
       await expect(call()).rejects.toMatchObject({
         code: "ROSTER_LOCKED",
         status: 409,
+        message: expect.stringMatching(/currently open/i),
       });
     }
 
-    // Manual open and closed-after-opening stay permanently locked
+    expect(storage.putCalls).toHaveLength(putsBeforeLock);
+    expect(storage.deleteCalls).toHaveLength(deletesBeforeLock);
+
+    // After endsAt passes, status is closed so mutations succeed again
+    const afterEndDeps = deps({
+      now: new Date("2026-12-05T12:00:00.000Z"),
+    });
+    const editedAfterEnd = await updateCandidate(afterEndDeps, {
+      eventId: scheduledEvent.id,
+      id: alice.id,
+      name: "Alice After End",
+    });
+    expect(editedAfterEnd.name).toBe("Alice After End");
+
+    // Manual open blocks; closing after a live Vote unlocks create, update, and delete
     const manualEvent = await createEvent(deps(), { name: "Manual Event" });
+    const queen = await createTitle(deps(), {
+      eventId: manualEvent.id,
+      name: "Queen",
+      gender: "female",
+    });
     const bob = await createCandidate(deps(), {
       eventId: manualEvent.id,
       name: "Bob",
@@ -547,48 +571,84 @@ describe("candidates service", () => {
       gender: "male",
       photo: { body: makeJpeg(), contentType: "image/jpeg" },
     });
-    const putsAfterBob = storage.putCalls.length;
+    const eve = await createCandidate(deps(), {
+      eventId: manualEvent.id,
+      name: "Eve",
+      rollNo: "CS-02",
+      gender: "female",
+      photo: { body: makePng(), contentType: "image/png" },
+    });
 
-    for (const state of [
-      { manualState: "open" as const, hasOpenedVoting: false },
-      { manualState: "closed" as const, hasOpenedVoting: true },
+    await toggleEventVoting(deps(), {
+      id: manualEvent.id,
+      manualState: "open",
+    });
+    await submitVote(
+      { db: ctx.db, now: FIXED_NOW, clientIp: "203.0.113.10" },
+      {
+        eventId: manualEvent.id,
+        choices: [{ titleId: queen.id, candidateId: eve.id }],
+      },
+    );
+
+    const putsWhileOpen = storage.putCalls.length;
+    for (const call of [
+      () =>
+        createCandidate(deps(), {
+          eventId: manualEvent.id,
+          name: "Carol",
+          rollNo: "CS-03",
+          gender: "female",
+          photo: { body: makePng(), contentType: "image/png" },
+        }),
+      () =>
+        updateCandidate(deps(), {
+          eventId: manualEvent.id,
+          id: bob.id,
+          name: "Bob Edited",
+        }),
+      () =>
+        deleteCandidate(deps(), {
+          eventId: manualEvent.id,
+          id: bob.id,
+        }),
     ]) {
-      await ctx.db
-        .update(events)
-        .set(state)
-        .where(eq(events.id, manualEvent.id));
-
-      for (const call of [
-        () =>
-          createCandidate(deps(), {
-            eventId: manualEvent.id,
-            name: "Carol",
-            rollNo: "CS-02",
-            gender: "female",
-            photo: { body: makePng(), contentType: "image/png" },
-          }),
-        () =>
-          updateCandidate(deps(), {
-            eventId: manualEvent.id,
-            id: bob.id,
-            name: "Bob Edited",
-          }),
-        () =>
-          deleteCandidate(deps(), {
-            eventId: manualEvent.id,
-            id: bob.id,
-          }),
-      ]) {
-        await expect(call()).rejects.toMatchObject({
-          code: "ROSTER_LOCKED",
-          status: 409,
-        });
-      }
+      await expect(call()).rejects.toMatchObject({
+        code: "ROSTER_LOCKED",
+        status: 409,
+        message: expect.stringMatching(/currently open/i),
+      });
     }
+    expect(storage.putCalls).toHaveLength(putsWhileOpen);
 
-    expect(putsBeforeLock).toBe(1);
-    expect(storage.putCalls).toHaveLength(putsAfterBob);
-    expect(storage.deleteCalls).toHaveLength(deletesBeforeLock);
+    await toggleEventVoting(deps(), {
+      id: manualEvent.id,
+      manualState: "closed",
+    });
+
+    const carol = await createCandidate(deps(), {
+      eventId: manualEvent.id,
+      name: "Carol",
+      rollNo: "CS-03",
+      gender: "female",
+      photo: { body: makeWebp(), contentType: "image/webp" },
+    });
+    const updatedBob = await updateCandidate(deps(), {
+      eventId: manualEvent.id,
+      id: bob.id,
+      name: "Bob Renamed Closed",
+    });
+    expect(updatedBob.name).toBe("Bob Renamed Closed");
+
+    await deleteCandidate(deps(), { eventId: manualEvent.id, id: carol.id });
+    expect(
+      (await listCandidates(deps(), { eventId: manualEvent.id }))
+        .map((c) => c.id)
+        .sort(),
+    ).toEqual([bob.id, eve.id].sort());
+    expect((await getEventById(deps(), { id: manualEvent.id })).voteCount).toBe(
+      1,
+    );
   });
 
   it("rolls back newly uploaded photo if the DB transaction fails after upload", async () => {
@@ -602,7 +662,7 @@ describe("candidates service", () => {
       // Simulate event opening concurrently right while photo upload is in flight
       await ctx.db
         .update(events)
-        .set({ manualState: "open", hasOpenedVoting: true })
+        .set({ manualState: "open" })
         .where(eq(events.id, event.id));
       return stored;
     };

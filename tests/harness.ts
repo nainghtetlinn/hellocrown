@@ -189,7 +189,6 @@ export async function seedEventFixture(
     startsAt?: Date | null;
     endsAt?: Date | null;
     manualState?: EventManualState;
-    hasOpenedVoting?: boolean;
     now?: Date;
     titles: Array<{ name: string; gender: Gender }>;
     candidates: Array<{ name: string; rollNo: string; gender: Gender }>;
@@ -206,7 +205,6 @@ export async function seedEventFixture(
         startsAt: input.startsAt ?? null,
         endsAt: input.endsAt ?? null,
         manualState: input.manualState ?? null,
-        hasOpenedVoting: input.hasOpenedVoting ?? false,
         createdAt: now,
         updatedAt: now,
       })

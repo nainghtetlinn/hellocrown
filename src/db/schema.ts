@@ -27,7 +27,6 @@ export const events = pgTable(
     startsAt: timestamp("starts_at", { withTimezone: true }),
     endsAt: timestamp("ends_at", { withTimezone: true }),
     manualState: eventManualStateEnum("manual_state"),
-    hasOpenedVoting: boolean("has_opened_voting").notNull().default(false),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow(),

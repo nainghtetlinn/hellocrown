@@ -41,7 +41,6 @@ describe("resolveEventStatus", () => {
       startsAt: T_START,
       endsAt: T_END,
       manualState: null as null,
-      hasOpenedVoting: false,
     };
 
     expect(resolveEventStatus(input, T_START)).toBe("open");
@@ -66,13 +65,11 @@ describe("resolveEventStatus", () => {
       startsAt: T_START,
       endsAt: T_END,
       manualState: null as null,
-      hasOpenedVoting: false,
     };
     const withoutStart = {
       startsAt: null,
       endsAt: T_END,
       manualState: null as null,
-      hasOpenedVoting: false,
     };
 
     expect(resolveEventStatus(withStart, T_END)).toBe("closed");
@@ -145,7 +142,6 @@ describe("resolveEventStatus", () => {
       startsAt: T_START,
       endsAt: T_END,
       manualState: "open" as const,
-      hasOpenedVoting: true,
     };
 
     expect(resolveEventStatus(input, T_END)).toBe("closed");
@@ -154,15 +150,13 @@ describe("resolveEventStatus", () => {
 });
 
 describe("isRosterLocked", () => {
-  it("is unlocked for a draft or scheduled event with no votes and never opened", () => {
+  it("is unlocked for draft and scheduled events", () => {
     expect(
       isRosterLocked(
         {
           startsAt: null,
           endsAt: null,
           manualState: null,
-          hasOpenedVoting: false,
-          voteCount: 0,
         },
         T_DURING,
       ),
@@ -174,98 +168,87 @@ describe("isRosterLocked", () => {
           startsAt: T_START,
           endsAt: T_END,
           manualState: null,
-          hasOpenedVoting: false,
-          voteCount: 0,
         },
         T_BEFORE,
       ),
     ).toBe(false);
   });
 
-  it("is unlocked when manually closed before startsAt with no votes and never opened", () => {
+  it("is unlocked for closed events (manual close before/during/after window or endsAt reached)", () => {
     expect(
       isRosterLocked(
         {
           startsAt: T_START,
           endsAt: T_END,
           manualState: "closed",
-          hasOpenedVoting: false,
-          voteCount: 0,
         },
         T_BEFORE,
       ),
     ).toBe(false);
-  });
 
-  it("is unlocked when manually closed after startsAt if voting never opened and there are no votes", () => {
     expect(
       isRosterLocked(
         {
           startsAt: T_START,
           endsAt: T_END,
           manualState: "closed",
-          hasOpenedVoting: false,
-          voteCount: 0,
         },
         T_DURING,
       ),
     ).toBe(false);
-  });
 
-  it("locks once hasOpenedVoting is true even if manually closed with zero votes", () => {
     expect(
       isRosterLocked(
         {
-          startsAt: null,
-          endsAt: null,
-          manualState: "closed",
-          hasOpenedVoting: true,
-          voteCount: 0,
+          startsAt: T_START,
+          endsAt: T_END,
+          manualState: null,
         },
-        T_BEFORE,
+        T_END,
       ),
-    ).toBe(true);
-  });
+    ).toBe(false);
 
-  it("locks when effective status is open", () => {
     expect(
       isRosterLocked(
         {
           startsAt: T_START,
           endsAt: T_END,
           manualState: "open",
-          hasOpenedVoting: false,
-          voteCount: 0,
+        },
+        T_AFTER,
+      ),
+    ).toBe(false);
+  });
+
+  it("is locked when resolved status is open (manual open or inside scheduled window)", () => {
+    expect(
+      isRosterLocked(
+        {
+          startsAt: T_START,
+          endsAt: T_END,
+          manualState: "open",
         },
         T_BEFORE,
       ),
     ).toBe(true);
-  });
 
-  it("locks when voteCount is greater than zero", () => {
     expect(
       isRosterLocked(
         {
           startsAt: null,
           endsAt: null,
-          manualState: null,
-          hasOpenedVoting: false,
-          voteCount: 1,
+          manualState: "open",
         },
-        T_BEFORE,
+        T_DURING,
       ),
     ).toBe(true);
-  });
 
-  it("locks once startsAt has passed and manualState is not closed, even after endsAt", () => {
     expect(
       isRosterLocked(
         {
           startsAt: T_START,
           endsAt: T_END,
           manualState: null,
-          hasOpenedVoting: false,
-          voteCount: 0,
         },
         T_START,
       ),
@@ -277,23 +260,8 @@ describe("isRosterLocked", () => {
           startsAt: T_START,
           endsAt: T_END,
           manualState: null,
-          hasOpenedVoting: false,
-          voteCount: 0,
         },
-        T_AFTER,
-      ),
-    ).toBe(true);
-
-    expect(
-      isRosterLocked(
-        {
-          startsAt: T_START,
-          endsAt: T_END,
-          manualState: "open",
-          hasOpenedVoting: false,
-          voteCount: 0,
-        },
-        T_AFTER,
+        T_DURING,
       ),
     ).toBe(true);
   });

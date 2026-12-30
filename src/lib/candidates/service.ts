@@ -134,14 +134,13 @@ function assertEventUnlocked(event: EventRow, now: Date): void {
         startsAt: event.startsAt,
         endsAt: event.endsAt,
         manualState: event.manualState,
-        hasOpenedVoting: event.hasOpenedVoting,
       },
       now,
     )
   ) {
     throw new CandidateError(
       "ROSTER_LOCKED",
-      "Candidates are permanently locked once voting has opened for this event",
+      "Voting is currently open. Close voting before making changes to Candidates.",
     );
   }
 }

@@ -2,7 +2,13 @@ import { eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { events, titles } from "@/db/schema";
 import { AuthError } from "@/lib/auth/admin-guard";
-import { createEvent, deleteEvent, EventError } from "@/lib/events/service";
+import {
+  createEvent,
+  deleteEvent,
+  EventError,
+  getEventById,
+  toggleEventVoting,
+} from "@/lib/events/service";
 import { PRESET_TITLES } from "@/lib/titles/constants";
 import {
   createTitle,
@@ -12,10 +18,12 @@ import {
   TitleError,
   updateTitle,
 } from "@/lib/titles/service";
+import { submitVote } from "@/lib/votes/service";
 import {
   adminSession,
   createTestContext,
   nonAdminSession,
+  seedEventFixture,
   type TestContext,
 } from "./harness";
 
@@ -281,11 +289,12 @@ describe("titles service", () => {
     ).toEqual([]);
   });
 
-  it("locks Title mutations once startsAt passes", async () => {
+  it("locks Title mutations while inside a scheduled open window and unlocks once endsAt passes", async () => {
     const deps = { db: ctx.db, session: adminSession(), now: FIXED_NOW };
     const scheduledEvent = await createEvent(deps, {
       name: "Scheduled Event",
       startsAt: new Date("2026-12-05T10:00:00.000Z"),
+      endsAt: new Date("2026-12-05T12:00:00.000Z"),
       titles: [
         { name: "King", gender: "male" },
         { name: "Queen", gender: "female" },
@@ -293,84 +302,83 @@ describe("titles service", () => {
     });
     const [t1, t2] = await listTitles(deps, { eventId: scheduledEvent.id });
 
-    const afterStartDeps = {
+    // Unlocked while scheduled before startsAt
+    const renamedScheduled = await updateTitle(deps, {
+      eventId: scheduledEvent.id,
+      id: t1.id,
+      name: "King Scheduled",
+    });
+    expect(renamedScheduled.name).toBe("King Scheduled");
+
+    const duringWindowDeps = {
       ...deps,
       now: new Date("2026-12-05T10:00:00.000Z"),
     };
     for (const call of [
       () =>
-        createTitle(afterStartDeps, {
+        createTitle(duringWindowDeps, {
           eventId: scheduledEvent.id,
           name: "Prince",
           gender: "male",
         }),
       () =>
-        updateTitle(afterStartDeps, {
+        updateTitle(duringWindowDeps, {
           eventId: scheduledEvent.id,
           id: t1.id,
           name: "Emperor",
         }),
       () =>
-        reorderTitles(afterStartDeps, {
+        reorderTitles(duringWindowDeps, {
           eventId: scheduledEvent.id,
           orderedIds: [t2.id, t1.id],
         }),
       () =>
-        deleteTitle(afterStartDeps, { eventId: scheduledEvent.id, id: t1.id }),
+        deleteTitle(duringWindowDeps, {
+          eventId: scheduledEvent.id,
+          id: t1.id,
+        }),
     ]) {
       await expect(call()).rejects.toMatchObject({
         code: "ROSTER_LOCKED",
         status: 409,
+        message: expect.stringMatching(/currently open/i),
       });
     }
+
+    // Unlocked again after endsAt passes
+    const afterEndDeps = {
+      ...deps,
+      now: new Date("2026-12-05T12:00:00.000Z"),
+    };
+    const reorderedAfterEnd = await reorderTitles(afterEndDeps, {
+      eventId: scheduledEvent.id,
+      orderedIds: [t2.id, t1.id],
+    });
+    expect(reorderedAfterEnd.map((t) => t.id)).toEqual([t2.id, t1.id]);
   });
 
-  it("locks Title mutations when manualState='open' and stays permanently locked when hasOpenedVoting=true after closing", async () => {
+  it("locks Title mutations when manualState='open' and unlocks all operations after closing even with existing Votes", async () => {
     const deps = { db: ctx.db, session: adminSession(), now: FIXED_NOW };
-    const event = await createEvent(deps, {
+    const seeded = await seedEventFixture(ctx.db, {
       name: "Manual Open",
+      manualState: "open",
+      now: FIXED_NOW,
       titles: [
         { name: "King", gender: "male" },
         { name: "Queen", gender: "female" },
       ],
+      candidates: [{ name: "Bob", rollNo: "1CS-1", gender: "male" }],
     });
-    const [m1, m2] = await listTitles(deps, { eventId: event.id });
+    const event = seeded.event;
+    const [m1, m2] = seeded.titles;
 
-    await ctx.db
-      .update(events)
-      .set({ manualState: "open" })
-      .where(eq(events.id, event.id));
-
-    for (const call of [
-      () =>
-        createTitle(deps, {
-          eventId: event.id,
-          name: "Prince",
-          gender: "male",
-        }),
-      () =>
-        updateTitle(deps, {
-          eventId: event.id,
-          id: m1.id,
-          name: "Emperor",
-        }),
-      () =>
-        reorderTitles(deps, {
-          eventId: event.id,
-          orderedIds: [m2.id, m1.id],
-        }),
-      () => deleteTitle(deps, { eventId: event.id, id: m1.id }),
-    ]) {
-      await expect(call()).rejects.toMatchObject({
-        code: "ROSTER_LOCKED",
-        status: 409,
-      });
-    }
-
-    await ctx.db
-      .update(events)
-      .set({ manualState: "closed", hasOpenedVoting: true })
-      .where(eq(events.id, event.id));
+    await submitVote(
+      { db: ctx.db, now: FIXED_NOW, clientIp: "203.0.113.10" },
+      {
+        eventId: event.id,
+        choices: [{ titleId: m1.id, candidateId: seeded.candidates[0].id }],
+      },
+    );
 
     for (const call of [
       () =>
@@ -395,8 +403,35 @@ describe("titles service", () => {
       await expect(call()).rejects.toMatchObject({
         code: "ROSTER_LOCKED",
         status: 409,
+        message: expect.stringMatching(/currently open/i),
       });
     }
+
+    await toggleEventVoting(deps, { id: event.id, manualState: "closed" });
+
+    const prince = await createTitle(deps, {
+      eventId: event.id,
+      name: "Prince",
+      gender: "male",
+    });
+    const renamed = await updateTitle(deps, {
+      eventId: event.id,
+      id: m1.id,
+      name: "Emperor",
+    });
+    expect(renamed.name).toBe("Emperor");
+
+    const reordered = await reorderTitles(deps, {
+      eventId: event.id,
+      orderedIds: [prince.id, m2.id, m1.id],
+    });
+    expect(reordered.map((t) => t.id)).toEqual([prince.id, m2.id, m1.id]);
+
+    await deleteTitle(deps, { eventId: event.id, id: prince.id });
+    expect(
+      (await listTitles(deps, { eventId: event.id })).map((t) => t.id),
+    ).toEqual([m2.id, m1.id]);
+    expect((await getEventById(deps, { id: event.id })).voteCount).toBe(1);
   });
 
   it("seeds preset and custom Titles atomically during Event creation and rejects invalid or duplicate Title lists", async () => {

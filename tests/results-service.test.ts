@@ -84,7 +84,6 @@ describe("getEventResults", () => {
       name: "2026-2027 Fresher Welcome",
       isFeatured: true,
       manualState: "open",
-      hasOpenedVoting: true,
       now: FIXED_NOW,
       titles: [
         { name: "King", gender: "male" },
@@ -103,7 +102,6 @@ describe("getEventResults", () => {
     const otherEvent = await seedEventFixture(ctx.db, {
       name: "Other Event",
       manualState: "open",
-      hasOpenedVoting: true,
       now: FIXED_NOW,
       titles: [{ name: "King", gender: "male" }],
       candidates: [{ name: "Outsider", rollNo: "2CS-1", gender: "male" }],
@@ -261,7 +259,6 @@ describe("getEventResults", () => {
     const fixture = await seedEventFixture(ctx.db, {
       name: "Tie Ranking Event",
       manualState: "open",
-      hasOpenedVoting: true,
       now: FIXED_NOW,
       titles: [
         { name: "King", gender: "male" },

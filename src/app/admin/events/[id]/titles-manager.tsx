@@ -429,11 +429,12 @@ export function TitlesManager({
         <output className="flex items-start gap-3 rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-sm text-amber-900 dark:text-amber-200">
           <Lock className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
           <div>
-            <p className="font-medium">Titles are permanently locked</p>
+            <p className="font-medium">
+              Voting is currently open. Close voting to edit Titles.
+            </p>
             <p className="mt-0.5 text-amber-800/90 dark:text-amber-200/90">
-              Voting has already opened (or started) for this event, so Titles
-              can no longer be added, renamed, reordered, or deleted — even if
-              voting is currently toggled off.
+              Titles cannot be added, renamed, reordered, or deleted while
+              voting is active. Close voting first to make changes.
             </p>
           </div>
         </output>

@@ -1,0 +1,1 @@
+ALTER TABLE "events" DROP COLUMN "has_opened_voting";

@@ -268,13 +268,6 @@ export async function submitVote(
       })),
     );
 
-    if (!event.hasOpenedVoting) {
-      await tx
-        .update(events)
-        .set({ hasOpenedVoting: true, updatedAt: now })
-        .where(eq(events.id, event.id));
-    }
-
     return insertedVote;
   });
 

@@ -31,7 +31,6 @@ export type AdminEventSummary = {
   startsAt: Date | null;
   endsAt: Date | null;
   manualState: EventManualState;
-  hasOpenedVoting: boolean;
   status: EventStatus;
   isRosterLocked: boolean;
   candidateCount: number;
@@ -112,21 +111,6 @@ function assertValidEventId(id: string): void {
   }
 }
 
-function shouldLatchVotingOpened(row: EventRow, now: Date): boolean {
-  return (
-    row.hasOpenedVoting ||
-    isRosterLocked(
-      {
-        startsAt: row.startsAt,
-        endsAt: row.endsAt,
-        manualState: row.manualState,
-        hasOpenedVoting: row.hasOpenedVoting,
-      },
-      now,
-    )
-  );
-}
-
 export function toAdminEventSummary(
   row: EventRow,
   now: Date,
@@ -143,8 +127,6 @@ export function toAdminEventSummary(
     startsAt: row.startsAt,
     endsAt: row.endsAt,
     manualState: row.manualState,
-    hasOpenedVoting: row.hasOpenedVoting,
-    voteCount,
   };
 
   return {
@@ -154,7 +136,6 @@ export function toAdminEventSummary(
     startsAt: row.startsAt,
     endsAt: row.endsAt,
     manualState: row.manualState,
-    hasOpenedVoting: row.hasOpenedVoting,
     status: resolveEventStatus(windowInput, now),
     isRosterLocked: isRosterLocked(windowInput, now),
     candidateCount,
@@ -405,7 +386,6 @@ export async function updateEvent(
         name: nextName,
         startsAt: nextStartsAt,
         endsAt: nextEndsAt,
-        hasOpenedVoting: shouldLatchVotingOpened(existing, now),
         updatedAt: now,
       })
       .where(eq(events.id, input.id))
@@ -459,7 +439,6 @@ export async function toggleEventVoting(
       .update(events)
       .set({
         manualState: input.manualState,
-        hasOpenedVoting: isOpening || shouldLatchVotingOpened(existing, now),
         endsAt: nextEndsAt,
         updatedAt: now,
       })

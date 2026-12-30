@@ -1,0 +1,35 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "92ad3560-c0dc-41d4-acd7-110a37c8e344",
+  "prevIds": [
+    "03a49d82-a695-4df0-a116-fa2c1348dd94"
+  ],
+  "footprints": [
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "events",
+        "has_opened_voting"
+      ],
+      "writes": [
+        "s|col|public.events.has_opened_voting",
+        "n|col|public.events.has_opened_voting",
+        "e|col|public.events.has_opened_voting"
+      ],
+      "reads": [
+        "n|tbl|public.events",
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"events\",\"has_opened_voting\"]"
+    }
+  ]
+}

@@ -6,12 +6,10 @@ export type EventWindowInput = {
   startsAt: Date | null;
   endsAt: Date | null;
   manualState: EventManualState;
-  hasOpenedVoting: boolean;
-  voteCount?: number;
 };
 
 export function resolveEventStatus(
-  input: Pick<EventWindowInput, "startsAt" | "endsAt" | "manualState">,
+  input: EventWindowInput,
   now: Date,
 ): EventStatus {
   const { startsAt, endsAt, manualState } = input;
@@ -40,15 +38,5 @@ export function resolveEventStatus(
 }
 
 export function isRosterLocked(input: EventWindowInput, now: Date): boolean {
-  const voteCount = input.voteCount ?? 0;
-  const status = resolveEventStatus(input, now);
-
-  return (
-    input.hasOpenedVoting ||
-    status === "open" ||
-    voteCount > 0 ||
-    (input.startsAt !== null &&
-      now >= input.startsAt &&
-      input.manualState !== "closed")
-  );
+  return resolveEventStatus(input, now) === "open";
 }

@@ -111,7 +111,6 @@ test.describe("HelloCrown smoke E2E", () => {
             startsAt: new Date(now + 60 * 60 * 1000),
             endsAt: new Date(now + 2 * 60 * 60 * 1000),
             manualState: null,
-            hasOpenedVoting: false,
           })
           .returning();
         setCreatedEventId(createdEvent.id);
@@ -182,7 +181,6 @@ test.describe("HelloCrown smoke E2E", () => {
             startsAt: new Date(now - 5 * 60 * 1000),
             endsAt: new Date(now + 60 * 60 * 1000),
             manualState: "open",
-            hasOpenedVoting: true,
           })
           .where(eq(events.id, createdEvent.id));
 
@@ -329,7 +327,9 @@ test.describe("HelloCrown smoke E2E", () => {
           .getByRole("switch", { name: /turn voting on/i })
           .click();
         await expect(
-          adminPage.getByText("Candidates and Titles are permanently locked"),
+          adminPage.getByText(
+            "Voting is currently open. Close voting to edit Candidates and Titles.",
+          ),
         ).toBeVisible();
         await expect(adminPage.getByTestId("total-votes")).toHaveText("0");
 
