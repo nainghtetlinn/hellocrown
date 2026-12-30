@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  AlertTriangle,
   ChevronLeft,
   ChevronRight,
   ImagePlus,
@@ -500,6 +501,10 @@ export function CandidatesManager({
   const isEditingGenderLocked =
     editingCandidate !== null &&
     (titleChoiceCounts[editingCandidate.id] ?? 0) > 0;
+  const deletingVoteCount =
+    deletingCandidate !== null
+      ? (titleChoiceCounts[deletingCandidate.id] ?? 0)
+      : 0;
   const sharedCarouselProps = {
     controlsDisabled,
     onStartEdit: startEdit,
@@ -860,9 +865,24 @@ export function CandidatesManager({
             </DialogTitle>
             <DialogDescription>
               This removes this Candidate and their photo from the event. You
-              can only delete Candidates before voting opens.
+              can only delete Candidates when voting is not open.
             </DialogDescription>
           </DialogHeader>
+
+          {deletingVoteCount > 0 ? (
+            <div
+              role="alert"
+              className="flex items-start gap-2.5 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2.5 text-sm font-medium text-destructive"
+            >
+              <AlertTriangle
+                className="mt-0.5 size-4 shrink-0"
+                aria-hidden="true"
+              />
+              <span>
+                {deletingVoteCount} vote(s) will be permanently deleted.
+              </span>
+            </div>
+          ) : null}
 
           {deleteError ? (
             <p role="alert" className="text-sm text-destructive">

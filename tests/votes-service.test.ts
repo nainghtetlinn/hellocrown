@@ -6,6 +6,7 @@ import {
   getEventById,
   toggleEventVoting,
 } from "@/lib/events/service";
+import { createTitle, deleteTitle } from "@/lib/titles/service";
 import { MAX_VOTES_PER_IP, submitVote, VoteError } from "@/lib/votes/service";
 import {
   adminSession,
@@ -536,5 +537,80 @@ describe("submitVote", () => {
         .from(titleChoices)
         .where(eq(titleChoices.eventId, event.id)),
     ).toHaveLength(0);
+  });
+
+  it("still enforces the 3-Vote per-IP cap when prior Votes are left with zero Title Choices after deleting a Title", async () => {
+    const seeded = await seedEventFixture(ctx.db, {
+      name: "IP Cap Retention Event",
+      manualState: "open",
+      now: FIXED_NOW,
+      titles: [{ name: "King", gender: "male" }],
+      candidates: [{ name: "Bob", rollNo: "1CS-1", gender: "male" }],
+    });
+    const [king] = seeded.titles;
+    const [bob] = seeded.candidates;
+    const sharedIp = "203.0.113.90";
+
+    for (let i = 0; i < MAX_VOTES_PER_IP; i += 1) {
+      await submitVote(
+        { db: ctx.db, now: FIXED_NOW, clientIp: sharedIp },
+        {
+          eventId: seeded.event.id,
+          choices: [{ titleId: king.id, candidateId: bob.id }],
+        },
+      );
+    }
+
+    await toggleEventVoting(adminDeps(), {
+      id: seeded.event.id,
+      manualState: "closed",
+    });
+    await deleteTitle(adminDeps(), { eventId: seeded.event.id, id: king.id });
+
+    // Confirm all 3 parent Vote rows remain with 0 Title Choices
+    expect(
+      await ctx.db
+        .select()
+        .from(votes)
+        .where(eq(votes.eventId, seeded.event.id)),
+    ).toHaveLength(MAX_VOTES_PER_IP);
+    expect(
+      await ctx.db
+        .select()
+        .from(titleChoices)
+        .where(eq(titleChoices.eventId, seeded.event.id)),
+    ).toHaveLength(0);
+
+    const prince = await createTitle(adminDeps(), {
+      eventId: seeded.event.id,
+      name: "Prince",
+      gender: "male",
+    });
+    await toggleEventVoting(adminDeps(), {
+      id: seeded.event.id,
+      manualState: "open",
+    });
+
+    await expect(
+      submitVote(
+        { db: ctx.db, now: FIXED_NOW, clientIp: sharedIp },
+        {
+          eventId: seeded.event.id,
+          choices: [{ titleId: prince.id, candidateId: bob.id }],
+        },
+      ),
+    ).rejects.toMatchObject({ code: "IP_LIMIT_REACHED", status: 429 });
+
+    // Different IP can still vote on the new Title
+    await submitVote(
+      { db: ctx.db, now: FIXED_NOW, clientIp: "198.51.100.9" },
+      {
+        eventId: seeded.event.id,
+        choices: [{ titleId: prince.id, candidateId: bob.id }],
+      },
+    );
+    expect(
+      (await getEventById(adminDeps(), { id: seeded.event.id })).voteCount,
+    ).toBe(MAX_VOTES_PER_IP + 1);
   });
 });

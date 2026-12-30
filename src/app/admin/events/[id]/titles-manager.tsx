@@ -20,6 +20,7 @@ import {
 import { CSS } from "@dnd-kit/utilities";
 import { cn } from "cn";
 import {
+  AlertTriangle,
   ArrowUpDown,
   Award,
   Check,
@@ -358,6 +359,8 @@ export function TitlesManager({
   const controlsDisabled = isRosterLocked || isBusy;
   const isEditingGenderLocked =
     editingTitle !== null && (titleChoiceCounts[editingTitle.id] ?? 0) > 0;
+  const deletingVoteCount =
+    deletingTitle !== null ? (titleChoiceCounts[deletingTitle.id] ?? 0) : 0;
 
   return (
     <section className="flex flex-col gap-6 rounded-2xl border bg-card p-6 text-card-foreground shadow-sm">
@@ -747,9 +750,24 @@ export function TitlesManager({
             </DialogTitle>
             <DialogDescription>
               This removes this Title from the event. You can only delete Titles
-              before voting opens.
+              when voting is not open.
             </DialogDescription>
           </DialogHeader>
+
+          {deletingVoteCount > 0 ? (
+            <div
+              role="alert"
+              className="flex items-start gap-2.5 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2.5 text-sm font-medium text-destructive"
+            >
+              <AlertTriangle
+                className="mt-0.5 size-4 shrink-0"
+                aria-hidden="true"
+              />
+              <span>
+                {deletingVoteCount} vote(s) will be permanently deleted.
+              </span>
+            </div>
+          ) : null}
 
           {deleteError ? (
             <p role="alert" className="text-sm text-destructive">

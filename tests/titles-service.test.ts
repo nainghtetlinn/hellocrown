@@ -1,7 +1,8 @@
 import { eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { events, titles } from "@/db/schema";
+import { events, titleChoices, titles, votes } from "@/db/schema";
 import { AuthError } from "@/lib/auth/admin-guard";
+import { getEventResults } from "@/lib/events/results";
 import {
   createEvent,
   deleteEvent,
@@ -549,5 +550,70 @@ describe("titles service", () => {
       gender: "male",
     });
     expect(queenChanged.gender).toBe("male");
+  });
+
+  it("cascades Title Choices on Title delete while retaining zero-choice parent Vote rows and updating results", async () => {
+    const deps = { db: ctx.db, session: adminSession(), now: FIXED_NOW };
+    const seeded = await seedEventFixture(ctx.db, {
+      name: "Cascade Title Event",
+      manualState: "open",
+      now: FIXED_NOW,
+      titles: [
+        { name: "King", gender: "male" },
+        { name: "Mr. Popular", gender: "male" },
+      ],
+      candidates: [{ name: "Bob", rollNo: "1CS-1", gender: "male" }],
+    });
+    const [king, mrPopular] = seeded.titles;
+    const [bob] = seeded.candidates;
+
+    await submitVote(
+      { db: ctx.db, now: FIXED_NOW, clientIp: "203.0.113.10" },
+      {
+        eventId: seeded.event.id,
+        choices: [
+          { titleId: king.id, candidateId: bob.id },
+          { titleId: mrPopular.id, candidateId: bob.id },
+        ],
+      },
+    );
+    await toggleEventVoting(deps, {
+      id: seeded.event.id,
+      manualState: "closed",
+    });
+
+    // Delete first Title -> second Title's Title Choice remains intact
+    await deleteTitle(deps, { eventId: seeded.event.id, id: king.id });
+
+    let results = await getEventResults(
+      { db: ctx.db, session: adminSession() },
+      { eventId: seeded.event.id },
+    );
+    expect(results.totalVotes).toBe(1);
+    expect(results.titles.map((t) => t.titleId)).toEqual([mrPopular.id]);
+    expect(results.titles[0]?.totalTitleChoices).toBe(1);
+
+    // Delete last Title -> parent Vote row stays intact with zero Title Choices
+    await deleteTitle(deps, { eventId: seeded.event.id, id: mrPopular.id });
+
+    expect(
+      await ctx.db
+        .select()
+        .from(votes)
+        .where(eq(votes.eventId, seeded.event.id)),
+    ).toHaveLength(1);
+    expect(
+      await ctx.db
+        .select()
+        .from(titleChoices)
+        .where(eq(titleChoices.eventId, seeded.event.id)),
+    ).toHaveLength(0);
+
+    results = await getEventResults(
+      { db: ctx.db, session: adminSession() },
+      { eventId: seeded.event.id },
+    );
+    expect(results.totalVotes).toBe(1);
+    expect(results.titles).toEqual([]);
   });
 });
