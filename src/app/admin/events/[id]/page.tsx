@@ -10,7 +10,10 @@ import { serializeCandidate } from "@/lib/candidates/serialize";
 import { listCandidates } from "@/lib/candidates/service";
 import { getEventResults } from "@/lib/events/results";
 import { EventError, getEventById } from "@/lib/events/service";
-import type { VotingStatus } from "@/lib/events/state-machine";
+import {
+  resolveVotingStatus,
+  type VotingStatus,
+} from "@/lib/events/state-machine";
 import { listTitles } from "@/lib/titles/service";
 import { AdminHeader } from "../../admin-header";
 import { SignOutButton } from "../../sign-out-button";
@@ -69,9 +72,12 @@ async function EventDetailContent({
   ]);
 
   const serializedCandidates = eventCandidates.map(serializeCandidate);
-  const fetchedAtIso = new Date().toISOString();
-  const votingStatus: VotingStatus =
-    event.status === "open" ? "open" : "closed";
+  const fetchedAt = new Date();
+  const fetchedAtIso = fetchedAt.toISOString();
+  const votingStatus: VotingStatus = resolveVotingStatus(
+    { isOpen: event.isOpen, endsAt: event.endsAt },
+    fetchedAt,
+  );
 
   const titleChoiceCountsByTitle: Record<string, number> = {};
   const titleChoiceCountsByCandidate: Record<string, number> = {};

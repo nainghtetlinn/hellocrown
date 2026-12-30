@@ -22,6 +22,7 @@ import {
 } from "@/lib/events/datetime";
 import type { VotingStatus } from "@/lib/events/state-machine";
 import {
+  type ActionResult,
   closeEventVotingAction,
   openEventVotingAction,
   updateEventEndsAtAction,
@@ -33,6 +34,31 @@ export type SerializedVotingEvent = {
   status: VotingStatus;
   serverNow: string;
 };
+
+type PendingAction = "start" | "close" | "save-end" | "clear-end";
+
+function parseAndValidateEndTime(
+  form: HTMLFormElement,
+  inputId: string,
+  rawValue: string,
+): { ok: true; endsIso: string | null } | { ok: false; error: string } {
+  const input = form.querySelector<HTMLInputElement>(`#${inputId}`);
+  if (input?.validity?.badInput) {
+    return { ok: false, error: "End time must be a valid date." };
+  }
+
+  const endsIso = localDateTimeInputToIso(rawValue);
+  const validationError = validateFutureEndTimeInput(
+    rawValue,
+    endsIso,
+    new Date(),
+  );
+  if (validationError) {
+    return { ok: false, error: validationError };
+  }
+
+  return { ok: true, endsIso };
+}
 
 function EndTimeField({
   id,
@@ -91,9 +117,9 @@ export function VotingControl({ event }: { event: SerializedVotingEvent }) {
   const [cardError, setCardError] = useState<string | null>(null);
   const [editError, setEditError] = useState<string | null>(null);
 
-  const [pendingAction, setPendingAction] = useState<
-    "start" | "close" | "save-end" | "clear-end" | null
-  >(null);
+  const [pendingAction, setPendingAction] = useState<PendingAction | null>(
+    null,
+  );
 
   const isBusy = pendingAction !== null;
 
@@ -116,6 +142,12 @@ export function VotingControl({ event }: { event: SerializedVotingEvent }) {
     setIsStartDialogOpen(true);
   }
 
+  function closeStartDialog() {
+    setStartDialogError(null);
+    setStartEndTimeInput("");
+    setIsStartDialogOpen(false);
+  }
+
   function openEndTimeEditor() {
     setCardError(null);
     setEditError(null);
@@ -123,116 +155,91 @@ export function VotingControl({ event }: { event: SerializedVotingEvent }) {
     setIsEditingEndTime(true);
   }
 
-  async function handleStartSubmit(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault();
+  async function runVotingAction(
+    action: PendingAction,
+    setError: (message: string | null) => void,
+    execute: () => Promise<ActionResult>,
+    onSuccess: () => void,
+  ) {
+    setCardError(null);
+    setEditError(null);
     setStartDialogError(null);
+    setPendingAction(action);
 
-    const endsIso = localDateTimeInputToIso(startEndTimeInput);
-    const validationError = validateFutureEndTimeInput(
-      startEndTimeInput,
-      endsIso,
-      new Date(),
-    );
-    if (validationError) {
-      setStartDialogError(validationError);
-      return;
-    }
-
-    setPendingAction("start");
     try {
-      const result = await openEventVotingAction({
-        id: event.id,
-        endsAt: endsIso,
-      });
+      const result = await execute();
       if (!result.ok) {
-        setStartDialogError(result.error);
+        setError(result.error);
         return;
       }
-      setIsStartDialogOpen(false);
-      setStartEndTimeInput("");
+      onSuccess();
       router.refresh();
     } catch {
-      setStartDialogError("Network error. Please try again.");
+      setError("Network error. Please try again.");
     } finally {
       setPendingAction(null);
     }
   }
 
-  async function handleCloseVoting() {
-    setCardError(null);
-    setEditError(null);
-    setPendingAction("close");
-    try {
-      const result = await closeEventVotingAction({ id: event.id });
-      if (!result.ok) {
-        setCardError(result.error);
-        return;
-      }
-      setIsEditingEndTime(false);
-      router.refresh();
-    } catch {
-      setCardError("Network error. Please try again.");
-    } finally {
-      setPendingAction(null);
+  async function handleStartSubmit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const parsed = parseAndValidateEndTime(
+      e.currentTarget,
+      "start-voting-ends-at",
+      startEndTimeInput,
+    );
+    if (!parsed.ok) {
+      setStartDialogError(parsed.error);
+      return;
     }
+
+    await runVotingAction(
+      "start",
+      setStartDialogError,
+      () => openEventVotingAction({ id: event.id, endsAt: parsed.endsIso }),
+      closeStartDialog,
+    );
+  }
+
+  async function handleCloseVoting() {
+    await runVotingAction(
+      "close",
+      setCardError,
+      () => closeEventVotingAction({ id: event.id }),
+      () => setIsEditingEndTime(false),
+    );
   }
 
   async function handleSaveEndTime(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    setEditError(null);
-    setCardError(null);
-
-    const endsIso = localDateTimeInputToIso(editEndTimeInput);
-    const validationError = validateFutureEndTimeInput(
+    const parsed = parseAndValidateEndTime(
+      e.currentTarget,
+      "edit-voting-ends-at",
       editEndTimeInput,
-      endsIso,
-      new Date(),
     );
-    if (validationError) {
-      setEditError(validationError);
+    if (!parsed.ok) {
+      setEditError(parsed.error);
       return;
     }
 
-    setPendingAction("save-end");
-    try {
-      const result = await updateEventEndsAtAction({
-        id: event.id,
-        endsAt: endsIso,
-      });
-      if (!result.ok) {
-        setEditError(result.error);
-        return;
-      }
-      setIsEditingEndTime(false);
-      router.refresh();
-    } catch {
-      setEditError("Network error. Please try again.");
-    } finally {
-      setPendingAction(null);
-    }
+    await runVotingAction(
+      "save-end",
+      setEditError,
+      () => updateEventEndsAtAction({ id: event.id, endsAt: parsed.endsIso }),
+      () => setIsEditingEndTime(false),
+    );
   }
 
   async function handleClearEndTime() {
-    setCardError(null);
-    setEditError(null);
-    setPendingAction("clear-end");
-    try {
-      const result = await updateEventEndsAtAction({
-        id: event.id,
-        endsAt: null,
-      });
-      if (!result.ok) {
-        setCardError(result.error);
-        return;
-      }
-      setIsEditingEndTime(false);
-      setEditEndTimeInput("");
-      router.refresh();
-    } catch {
-      setCardError("Network error. Please try again.");
-    } finally {
-      setPendingAction(null);
-    }
+    await runVotingAction(
+      "clear-end",
+      setCardError,
+      () => updateEventEndsAtAction({ id: event.id, endsAt: null }),
+      () => {
+        setIsEditingEndTime(false);
+        setEditEndTimeInput("");
+      },
+    );
   }
 
   return (
@@ -318,6 +325,7 @@ export function VotingControl({ event }: { event: SerializedVotingEvent }) {
 
       {event.status === "open" && isEditingEndTime ? (
         <form
+          noValidate
           onSubmit={handleSaveEndTime}
           className="flex flex-col gap-4 rounded-xl border bg-muted/30 p-4"
         >
@@ -366,11 +374,11 @@ export function VotingControl({ event }: { event: SerializedVotingEvent }) {
         open={isStartDialogOpen}
         onOpenChange={(open) => {
           if (isBusy) return;
-          setIsStartDialogOpen(open);
           if (!open) {
-            setStartDialogError(null);
-            setStartEndTimeInput("");
+            closeStartDialog();
+            return;
           }
+          setIsStartDialogOpen(true);
         }}
       >
         <DialogContent>
@@ -382,7 +390,11 @@ export function VotingControl({ event }: { event: SerializedVotingEvent }) {
             </DialogDescription>
           </DialogHeader>
 
-          <form onSubmit={handleStartSubmit} className="flex flex-col gap-4">
+          <form
+            noValidate
+            onSubmit={handleStartSubmit}
+            className="flex flex-col gap-4"
+          >
             <EndTimeField
               id="start-voting-ends-at"
               label="Automatic end time"
@@ -403,11 +415,7 @@ export function VotingControl({ event }: { event: SerializedVotingEvent }) {
                 type="button"
                 variant="outline"
                 disabled={isBusy}
-                onClick={() => {
-                  setStartDialogError(null);
-                  setStartEndTimeInput("");
-                  setIsStartDialogOpen(false);
-                }}
+                onClick={closeStartDialog}
               >
                 Cancel
               </Button>
