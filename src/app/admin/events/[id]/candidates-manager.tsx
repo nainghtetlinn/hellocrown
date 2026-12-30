@@ -331,6 +331,9 @@ export function CandidatesManager({
           setDeleteError(null);
           router.refresh();
         } else if (result.code === "GENDER_LOCKED") {
+          if (editingCandidate) {
+            setEditingGender(editingCandidate.gender);
+          }
           router.refresh();
         }
         return;

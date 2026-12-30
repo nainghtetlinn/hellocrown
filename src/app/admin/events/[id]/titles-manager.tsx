@@ -205,6 +205,9 @@ export function TitlesManager({
           setIsSortMode(false);
           router.refresh();
         } else if (result.code === "GENDER_LOCKED") {
+          if (editingTitle) {
+            setEditingGender(editingTitle.gender);
+          }
           router.refresh();
         }
         return;
