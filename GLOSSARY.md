@@ -5,7 +5,7 @@ Online voting platform for university fresher welcome events, where unauthentica
 ## Language
 
 **Event**:
-A university fresher welcome voting occasion (such as "2026-2027 Fresher Welcome") that owns its **Candidates**, **Titles**, **Ballots**, and voting schedule. Its **Candidates** and **Titles** can only be edited or deleted before voting ever opens; deleting the **Event** itself removes everything inside it.
+A university fresher welcome voting occasion (such as "2026-2027 Fresher Welcome") that owns its **Candidates**, **Titles**, **Votes**, voting state (`Open` or `Closed`), and an optional automatic end time. Its **Candidates** and **Titles** can be created, edited, reordered, or deleted whenever voting is `Closed`; deleting the **Event** itself removes everything inside it.
 
 **Candidate**:
 A fresher competing in an **Event**, identified by name, photo, unique-per-**Event** roll number, and binary gender (`Male` or `Female`).
@@ -16,19 +16,19 @@ An award category scoped to an **Event** (such as `King`, `Queen`, `Prince`, `Pr
 _Avoid_: Award, category, crown
 
 **Voter**:
-An unauthenticated participant who submits a **Ballot** for an **Event**.
+An unauthenticated participant who submits a **Vote** for an **Event**.
 _Avoid_: User, student, member
 
-**Ballot**:
-A single **Voter** submission for an **Event** containing one **Title Choice** for every **Title** that has at least one eligible **Candidate**.
-_Avoid_: Submission, form
+**Vote**:
+A single **Voter** submission for an **Event** containing one **Title Choice** for every **Title** that has at least one eligible **Candidate**. Individual **Candidate** and **Title** tallies count **Title Choices**, not **Votes**.
+_Avoid_: Ballot, submission, form
 
 **Title Choice**:
-A single selection within a **Ballot** pairing one **Title** with an eligible **Candidate**. A **Voter** may pick the same **Candidate** for multiple eligible **Titles** on the same **Ballot**.
-_Avoid_: Vote, pick
+A single selection within a **Vote** pairing one **Title** with an eligible **Candidate**. A **Voter** may pick the same **Candidate** for multiple eligible **Titles** on the same **Vote**.
+_Avoid_: Pick
 
 **Admin**:
-The single authorized organizer who manages **Events**, **Candidates**, **Titles**, and voting schedules, and views private vote counts.
+The single authorized organizer who manages **Events**, **Candidates**, **Titles**, and voting availability, and views private vote counts.
 _Avoid_: Moderator, staff, superuser
 
 **Featured Event**:

@@ -1,0 +1,78 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "f99ca8df-18a2-477b-9aa8-bc61cde798fd",
+  "prevIds": [
+    "a3e8bb05-c92f-49b6-b580-ca91bcb77808"
+  ],
+  "footprints": [
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "events",
+        "starts_at"
+      ],
+      "writes": [
+        "s|col|public.events.starts_at",
+        "n|col|public.events.starts_at",
+        "e|col|public.events.starts_at"
+      ],
+      "reads": [
+        "n|tbl|public.events",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "events",
+        "manual_state"
+      ],
+      "writes": [
+        "s|col|public.events.manual_state",
+        "n|col|public.events.manual_state",
+        "e|col|public.events.manual_state"
+      ],
+      "reads": [
+        "n|tbl|public.events",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_enum",
+      "statementTarget": [
+        "enum",
+        "public",
+        "event_manual_state"
+      ],
+      "writes": [
+        "s|enum|public.event_manual_state",
+        "n|enum|public.event_manual_state",
+        "e|enum|public.event_manual_state",
+        "n|type|public.event_manual_state"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "drop",
+      "key": "enums\u0000[\"public\",\"event_manual_state\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"events\",\"starts_at\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"events\",\"manual_state\"]"
+    }
+  ]
+}

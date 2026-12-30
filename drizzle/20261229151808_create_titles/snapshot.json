@@ -1,0 +1,308 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "cd13d0d4-6c73-4033-974e-85889857d2e5",
+  "prevIds": [
+    "9df2fafb-b4ce-42b7-bb05-3cca6078c99e"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_enum",
+      "statementTarget": [
+        "enum",
+        "public",
+        "gender"
+      ],
+      "writes": [
+        "s|enum|public.gender",
+        "n|enum|public.gender",
+        "e|enum|public.gender",
+        "n|type|public.gender"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "titles"
+      ],
+      "writes": [
+        "s|tbl|public.titles",
+        "n|tbl|public.titles",
+        "e|tbl|public.titles",
+        "n|rel|public.titles",
+        "n|type|public.titles",
+        "n|rel|public.titles_pkey"
+      ],
+      "reads": [
+        "n|sch|public",
+        "n|enum|public.gender"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "titles",
+        "titles_event_lower_name_idx"
+      ],
+      "writes": [
+        "s|idx|public.titles_event_lower_name_idx",
+        "n|idx|public.titles_event_lower_name_idx",
+        "e|idx|public.titles_event_lower_name_idx",
+        "n|rel|public.titles_event_lower_name_idx"
+      ],
+      "reads": [
+        "n|tbl|public.titles",
+        "n|sch|public",
+        "n|col|public.titles.event_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "titles",
+        "titles_event_sort_order_idx"
+      ],
+      "writes": [
+        "s|idx|public.titles_event_sort_order_idx",
+        "n|idx|public.titles_event_sort_order_idx",
+        "e|idx|public.titles_event_sort_order_idx",
+        "n|rel|public.titles_event_sort_order_idx"
+      ],
+      "reads": [
+        "n|tbl|public.titles",
+        "n|sch|public",
+        "n|col|public.titles.event_id",
+        "n|col|public.titles.sort_order"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "titles"
+      ],
+      "writes": [
+        "s|fk|public.titles.titles_event_id_events_id_fkey",
+        "n|fk|public.titles.titles_event_id_events_id_fkey",
+        "e|fk|public.titles.titles_event_id_events_id_fkey",
+        "n|con|public.titles.titles_event_id_events_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.titles",
+        "n|sch|public",
+        "n|tbl|public.events",
+        "n|sch|public",
+        "n|col|public.titles.event_id",
+        "n|col|public.events.id",
+        "e|uniqueness|public.events.id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "titles",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "gender",
+        "values": [
+          "male",
+          "female"
+        ],
+        "entityType": "enums"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "titles",
+        "name": "id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "gen_random_uuid()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "titles",
+        "name": "event_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "titles",
+        "name": "name",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "titles",
+        "name": "gender",
+        "type": "gender",
+        "typeSchema": "public",
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "titles",
+        "name": "sort_order",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "0",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "titles",
+        "name": "titles_event_lower_name_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "event_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "lower(\"name\")",
+            "isExpression": true,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "titles",
+        "name": "titles_event_sort_order_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "event_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "sort_order",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "titles",
+        "name": "titles_event_id_events_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "event_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "events",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "titles",
+        "name": "titles_pkey",
+        "columns": [
+          "id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    }
+  ]
+}

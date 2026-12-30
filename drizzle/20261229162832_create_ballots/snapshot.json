@@ -1,0 +1,615 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "4156c4f4-cd52-4f02-a3e4-eab5d27074c4",
+  "prevIds": [
+    "89eb3904-546c-4540-8094-6a01cf11c527"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "ballots"
+      ],
+      "writes": [
+        "s|tbl|public.ballots",
+        "n|tbl|public.ballots",
+        "e|tbl|public.ballots",
+        "n|rel|public.ballots",
+        "n|type|public.ballots",
+        "n|rel|public.ballots_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "title_choices"
+      ],
+      "writes": [
+        "s|tbl|public.title_choices",
+        "n|tbl|public.title_choices",
+        "e|tbl|public.title_choices",
+        "n|rel|public.title_choices",
+        "n|type|public.title_choices",
+        "n|rel|public.title_choices_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "ballots",
+        "ballots_event_voter_ip_idx"
+      ],
+      "writes": [
+        "s|idx|public.ballots_event_voter_ip_idx",
+        "n|idx|public.ballots_event_voter_ip_idx",
+        "e|idx|public.ballots_event_voter_ip_idx",
+        "n|rel|public.ballots_event_voter_ip_idx"
+      ],
+      "reads": [
+        "n|tbl|public.ballots",
+        "n|sch|public",
+        "n|col|public.ballots.event_id",
+        "n|col|public.ballots.voter_ip"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "title_choices",
+        "title_choices_ballot_title_idx"
+      ],
+      "writes": [
+        "s|idx|public.title_choices_ballot_title_idx",
+        "n|idx|public.title_choices_ballot_title_idx",
+        "e|idx|public.title_choices_ballot_title_idx",
+        "n|rel|public.title_choices_ballot_title_idx"
+      ],
+      "reads": [
+        "n|tbl|public.title_choices",
+        "n|sch|public",
+        "n|col|public.title_choices.ballot_id",
+        "n|col|public.title_choices.title_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "title_choices",
+        "title_choices_event_title_candidate_idx"
+      ],
+      "writes": [
+        "s|idx|public.title_choices_event_title_candidate_idx",
+        "n|idx|public.title_choices_event_title_candidate_idx",
+        "e|idx|public.title_choices_event_title_candidate_idx",
+        "n|rel|public.title_choices_event_title_candidate_idx"
+      ],
+      "reads": [
+        "n|tbl|public.title_choices",
+        "n|sch|public",
+        "n|col|public.title_choices.event_id",
+        "n|col|public.title_choices.title_id",
+        "n|col|public.title_choices.candidate_id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "ballots"
+      ],
+      "writes": [
+        "s|fk|public.ballots.ballots_event_id_events_id_fkey",
+        "n|fk|public.ballots.ballots_event_id_events_id_fkey",
+        "e|fk|public.ballots.ballots_event_id_events_id_fkey",
+        "n|con|public.ballots.ballots_event_id_events_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.ballots",
+        "n|sch|public",
+        "n|tbl|public.events",
+        "n|sch|public",
+        "n|col|public.ballots.event_id",
+        "n|col|public.events.id",
+        "e|uniqueness|public.events.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "title_choices"
+      ],
+      "writes": [
+        "s|fk|public.title_choices.title_choices_ballot_id_ballots_id_fkey",
+        "n|fk|public.title_choices.title_choices_ballot_id_ballots_id_fkey",
+        "e|fk|public.title_choices.title_choices_ballot_id_ballots_id_fkey",
+        "n|con|public.title_choices.title_choices_ballot_id_ballots_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.title_choices",
+        "n|sch|public",
+        "n|tbl|public.ballots",
+        "n|sch|public",
+        "n|col|public.title_choices.ballot_id",
+        "n|col|public.ballots.id",
+        "e|uniqueness|public.ballots.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "title_choices"
+      ],
+      "writes": [
+        "s|fk|public.title_choices.title_choices_event_id_events_id_fkey",
+        "n|fk|public.title_choices.title_choices_event_id_events_id_fkey",
+        "e|fk|public.title_choices.title_choices_event_id_events_id_fkey",
+        "n|con|public.title_choices.title_choices_event_id_events_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.title_choices",
+        "n|sch|public",
+        "n|tbl|public.events",
+        "n|sch|public",
+        "n|col|public.title_choices.event_id",
+        "n|col|public.events.id",
+        "e|uniqueness|public.events.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "title_choices"
+      ],
+      "writes": [
+        "s|fk|public.title_choices.title_choices_title_id_titles_id_fkey",
+        "n|fk|public.title_choices.title_choices_title_id_titles_id_fkey",
+        "e|fk|public.title_choices.title_choices_title_id_titles_id_fkey",
+        "n|con|public.title_choices.title_choices_title_id_titles_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.title_choices",
+        "n|sch|public",
+        "n|tbl|public.titles",
+        "n|sch|public",
+        "n|col|public.title_choices.title_id",
+        "n|col|public.titles.id",
+        "e|uniqueness|public.titles.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "title_choices"
+      ],
+      "writes": [
+        "s|fk|public.title_choices.title_choices_candidate_id_candidates_id_fkey",
+        "n|fk|public.title_choices.title_choices_candidate_id_candidates_id_fkey",
+        "e|fk|public.title_choices.title_choices_candidate_id_candidates_id_fkey",
+        "n|con|public.title_choices.title_choices_candidate_id_candidates_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.title_choices",
+        "n|sch|public",
+        "n|tbl|public.candidates",
+        "n|sch|public",
+        "n|col|public.title_choices.candidate_id",
+        "n|col|public.candidates.id",
+        "e|uniqueness|public.candidates.id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "ballots",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "title_choices",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ballots",
+        "name": "id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "gen_random_uuid()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ballots",
+        "name": "event_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ballots",
+        "name": "voter_ip",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ballots",
+        "name": "submitted_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "title_choices",
+        "name": "id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "gen_random_uuid()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "title_choices",
+        "name": "ballot_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "title_choices",
+        "name": "event_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "title_choices",
+        "name": "title_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "title_choices",
+        "name": "candidate_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ballots",
+        "name": "ballots_event_voter_ip_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "event_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "voter_ip",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "title_choices",
+        "name": "title_choices_ballot_title_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "ballot_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "title_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "title_choices",
+        "name": "title_choices_event_title_candidate_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "event_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "title_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "candidate_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ballots",
+        "name": "ballots_event_id_events_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "event_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "events",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "title_choices",
+        "name": "title_choices_ballot_id_ballots_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "ballot_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "ballots",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "title_choices",
+        "name": "title_choices_event_id_events_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "event_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "events",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "title_choices",
+        "name": "title_choices_title_id_titles_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "title_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "titles",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "title_choices",
+        "name": "title_choices_candidate_id_candidates_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "candidate_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "candidates",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ballots",
+        "name": "ballots_pkey",
+        "columns": [
+          "id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "title_choices",
+        "name": "title_choices_pkey",
+        "columns": [
+          "id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    }
+  ]
+}

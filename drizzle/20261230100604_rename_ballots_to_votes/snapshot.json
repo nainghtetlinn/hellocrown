@@ -1,0 +1,127 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "03a49d82-a695-4df0-a116-fa2c1348dd94",
+  "prevIds": [
+    "4156c4f4-cd52-4f02-a3e4-eab5d27074c4"
+  ],
+  "footprints": [
+    {
+      "statementType": "rename_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "ballots"
+      ],
+      "writes": [
+        "s|tbl|public.ballots",
+        "n|tbl|public.ballots",
+        "n|rel|public.ballots",
+        "n|type|public.ballots",
+        "s|tbl|public.votes",
+        "n|tbl|public.votes",
+        "n|rel|public.votes",
+        "n|type|public.votes"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "rename_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "title_choices",
+        "ballot_id"
+      ],
+      "writes": [
+        "s|col|public.title_choices.ballot_id",
+        "n|col|public.title_choices.ballot_id",
+        "s|col|public.title_choices.vote_id",
+        "n|col|public.title_choices.vote_id"
+      ],
+      "reads": [
+        "n|tbl|public.title_choices",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "rename_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "title_choices",
+        "title_choices_ballot_title_idx"
+      ],
+      "writes": [
+        "s|idx|public.title_choices_ballot_title_idx",
+        "n|idx|public.title_choices_ballot_title_idx",
+        "n|rel|public.title_choices_ballot_title_idx",
+        "s|idx|public.title_choices_vote_title_idx",
+        "n|idx|public.title_choices_vote_title_idx",
+        "n|rel|public.title_choices_vote_title_idx"
+      ],
+      "reads": [
+        "e|tbl|public.title_choices",
+        "n|sch|public",
+        "e|col|public.title_choices.vote_id",
+        "e|col|public.title_choices.title_id"
+      ]
+    },
+    {
+      "statementType": "rename_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "votes",
+        "ballots_event_voter_ip_idx"
+      ],
+      "writes": [
+        "s|idx|public.ballots_event_voter_ip_idx",
+        "n|idx|public.ballots_event_voter_ip_idx",
+        "n|rel|public.ballots_event_voter_ip_idx",
+        "s|idx|public.votes_event_voter_ip_idx",
+        "n|idx|public.votes_event_voter_ip_idx",
+        "n|rel|public.votes_event_voter_ip_idx"
+      ],
+      "reads": [
+        "e|tbl|public.votes",
+        "n|sch|public",
+        "e|col|public.votes.event_id",
+        "e|col|public.votes.voter_ip"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "rename",
+      "key": "tables\u0000[\"public\",\"ballots\"]",
+      "set": {
+        "name": "votes"
+      }
+    },
+    {
+      "op": "rename",
+      "key": "columns\u0000[\"public\",\"title_choices\",\"ballot_id\"]",
+      "set": {
+        "name": "vote_id"
+      }
+    },
+    {
+      "op": "rename",
+      "key": "indexes\u0000[\"public\",\"title_choices_ballot_title_idx\"]",
+      "set": {
+        "name": "title_choices_vote_title_idx"
+      }
+    },
+    {
+      "op": "rename",
+      "key": "indexes\u0000[\"public\",\"ballots_event_voter_ip_idx\"]",
+      "set": {
+        "name": "votes_event_voter_ip_idx"
+      }
+    }
+  ]
+}
