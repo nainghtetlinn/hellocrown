@@ -4,7 +4,7 @@ Judgement-call conventions checked during code review. Mechanical checks (format
 
 ## Domain Types & Invariants
 
-- Reuse exported domain types (e.g., `EventManualState`, `EventStatus`, `Gender`) instead of re-spelling string literal unions inline.
+- Reuse exported domain types (e.g., `EventStatus`, `Gender`) instead of re-spelling string literal unions inline.
 - Derive voting-window and roster-lock checks through `resolveEventStatus` and `isRosterLocked` (`src/lib/events/state-machine.ts`) instead of repeating window boolean predicates.
 - Use `GLOSSARY.md` terms consistently in UI copy, identifiers, and tests (`Event`, `Candidate`, `Title`, `Voter`, `Vote`, `Title Choice`, `Admin`, `Featured Event`).
 
@@ -20,4 +20,4 @@ Judgement-call conventions checked during code review. Mechanical checks (format
 - Call `router.refresh()` after a client mutation changes state read by a parent Server Component (e.g., voted cookie or voting status), not just local feedback state.
 - Guard every admin mutation and Server Action with `requireAdmin` / `runAdminEventAction` (or `runAdminRosterAction`) — never rely on proxy middleware alone.
 - Keep public read DTOs strictly free of private/tally fields (`voteCount`, `voterIp`, remaining IP allowance).
-- Gate non-voting public data (`draft`/`closed` rosters) inside the service query, not only in page components.
+- Gate non-voting public data (`closed` rosters) inside the service query, not only in page components.

@@ -11,7 +11,6 @@ import {
   listEvents,
   openEventVoting,
   setFeaturedEvent,
-  toggleEventVoting,
   updateEvent,
   updateEventEndsAt,
 } from "@/lib/events/service";
@@ -64,14 +63,6 @@ describe("events service", () => {
         () => getEventById(deps, { id: fakeId }),
         () => createEvent(deps, { name: "2026 Fresher Welcome" }),
         () => updateEvent(deps, { id: fakeId, name: "Renamed" }),
-        () =>
-          updateEvent(deps, {
-            id: fakeId,
-            startsAt: new Date("2026-12-02T10:00:00.000Z"),
-            endsAt: new Date("2026-12-02T12:00:00.000Z"),
-          }),
-        () => toggleEventVoting(deps, { id: fakeId, manualState: "open" }),
-        () => toggleEventVoting(deps, { id: fakeId, manualState: "closed" }),
         () => openEventVoting(deps, { id: fakeId }),
         () => openEventVoting(deps, { id: fakeId, endsAt: null }),
         () => closeEventVoting(deps, { id: fakeId }),
@@ -88,7 +79,7 @@ describe("events service", () => {
     }
   });
 
-  it("creates, validates, lists, and renames events with evaluated status", async () => {
+  it("creates, validates, lists, and renames events starting Closed with no end time", async () => {
     const deps = { db: ctx.db, session: adminSession(), now: FIXED_NOW };
 
     await expect(createEvent(deps, { name: "   " })).rejects.toMatchObject({
@@ -97,79 +88,32 @@ describe("events service", () => {
       status: 400,
     });
 
-    await expect(
-      createEvent(deps, {
-        name: "Bad Window",
-        startsAt: new Date("2026-12-02T12:00:00.000Z"),
-        endsAt: new Date("2026-12-02T12:00:00.000Z"),
-      }),
-    ).rejects.toMatchObject({
-      code: "VALIDATION_ERROR",
-      status: 400,
-    });
-
-    await expect(
-      createEvent(deps, {
-        name: "Reversed Window",
-        startsAt: new Date("2026-12-03T12:00:00.000Z"),
-        endsAt: new Date("2026-12-02T12:00:00.000Z"),
-      }),
-    ).rejects.toMatchObject({
-      code: "VALIDATION_ERROR",
-      status: 400,
-    });
-
-    const draft = await createEvent(deps, {
+    const first = await createEvent(deps, {
       name: "  2026-2027 Fresher Welcome  ",
     });
-    expect(draft.name).toBe("2026-2027 Fresher Welcome");
-    expect(draft.isFeatured).toBe(false);
-    expect(draft.status).toBe("draft");
-    expect(draft.isRosterLocked).toBe(false);
-    expect(draft.candidateCount).toBe(0);
-    expect(draft.voteCount).toBe(0);
+    expect(first.name).toBe("2026-2027 Fresher Welcome");
+    expect(first.isFeatured).toBe(false);
+    expect(first.isOpen).toBe(false);
+    expect(first.endsAt).toBeNull();
+    expect(first.status).toBe("closed");
+    expect(first.isRosterLocked).toBe(false);
+    expect(first.candidateCount).toBe(0);
+    expect(first.voteCount).toBe(0);
 
-    const scheduled = await createEvent(
+    const second = await createEvent(
       { ...deps, now: new Date("2026-12-01T12:01:00.000Z") },
-      {
-        name: "2027 Spring Gala",
-        startsAt: new Date("2026-12-05T10:00:00.000Z"),
-        endsAt: new Date("2026-12-05T18:00:00.000Z"),
-      },
+      { name: "2027 Spring Gala" },
     );
-    expect(scheduled.status).toBe("scheduled");
-    expect(scheduled.isRosterLocked).toBe(false);
+    expect(second.status).toBe("closed");
+    expect(second.isOpen).toBe(false);
+    expect(second.isRosterLocked).toBe(false);
 
     const listed = await listEvents(deps);
-    expect(listed.map((e) => e.id)).toEqual([scheduled.id, draft.id]);
+    expect(listed.map((e) => e.id)).toEqual([second.id, first.id]);
 
     // Reject empty rename
     await expect(
-      updateEvent(deps, { id: draft.id, name: "  " }),
-    ).rejects.toMatchObject({ code: "VALIDATION_ERROR", status: 400 });
-
-    // Reject invalid Date instances
-    await expect(
-      createEvent(deps, {
-        name: "Invalid Start",
-        startsAt: new Date("not-a-date"),
-      }),
-    ).rejects.toMatchObject({ code: "VALIDATION_ERROR", status: 400 });
-
-    // Reject updating endsAt to be <= existing startsAt
-    await expect(
-      updateEvent(deps, {
-        id: scheduled.id,
-        endsAt: new Date("2026-12-05T09:00:00.000Z"),
-      }),
-    ).rejects.toMatchObject({ code: "VALIDATION_ERROR", status: 400 });
-
-    // Reject updating startsAt to be >= existing endsAt
-    await expect(
-      updateEvent(deps, {
-        id: scheduled.id,
-        startsAt: new Date("2026-12-05T18:00:00.000Z"),
-      }),
+      updateEvent(deps, { id: first.id, name: "  " }),
     ).rejects.toMatchObject({ code: "VALIDATION_ERROR", status: 400 });
 
     // Reject invalid / unknown IDs
@@ -184,12 +128,12 @@ describe("events service", () => {
     ).rejects.toMatchObject({ code: "NOT_FOUND", status: 404 });
 
     const renamed = await updateEvent(deps, {
-      id: draft.id,
+      id: first.id,
       name: "  2026 Fresher Welcome (Updated) ",
     });
     expect(renamed.name).toBe("2026 Fresher Welcome (Updated)");
     expect(renamed.updatedAt.getTime()).toBeGreaterThanOrEqual(
-      draft.updatedAt.getTime(),
+      first.updatedAt.getTime(),
     );
   });
 
@@ -200,10 +144,7 @@ describe("events service", () => {
       await getFeaturedEventPublicView({ db: ctx.db, now: FIXED_NOW }),
     ).toBeNull();
 
-    const first = await createEvent(deps, {
-      name: "First Welcome",
-      startsAt: new Date("2026-12-05T10:00:00.000Z"),
-    });
+    const first = await createEvent(deps, { name: "First Welcome" });
     const second = await createEvent(deps, { name: "Second Welcome" });
 
     const featuredFirst = await setFeaturedEvent(deps, { eventId: first.id });
@@ -217,9 +158,8 @@ describe("events service", () => {
     expect(publicView).toEqual({
       id: first.id,
       name: "First Welcome",
-      startsAt: first.startsAt,
       endsAt: null,
-      status: "scheduled",
+      status: "closed",
       serverNow: FIXED_NOW,
       titles: [],
     });
@@ -295,242 +235,12 @@ describe("events service", () => {
     expect(remaining.map((e) => e.id)).toEqual([other.id]);
   });
 
-  it("toggles voting ON before startsAt and unlocks roster again when toggled OFF", async () => {
-    const deps = { db: ctx.db, session: adminSession(), now: FIXED_NOW };
-    const startsAt = new Date("2026-12-05T10:00:00.000Z");
-    const endsAt = new Date("2026-12-05T18:00:00.000Z");
-
-    const event = await createEvent(deps, {
-      name: "Scheduled Gala",
-      startsAt,
-      endsAt,
-    });
-    expect(event.status).toBe("scheduled");
-    expect(event.manualState).toBeNull();
-    expect(event.isRosterLocked).toBe(false);
-
-    const opened = await toggleEventVoting(deps, {
-      id: event.id,
-      manualState: "open",
-    });
-    expect(opened.manualState).toBe("open");
-    expect(opened.status).toBe("open");
-    expect(opened.isRosterLocked).toBe(true);
-    expect(opened.startsAt).toEqual(startsAt);
-    expect(opened.endsAt).toEqual(endsAt);
-
-    // Toggling OFF closes immediately and unlocks roster under pause-to-edit
-    const closed = await toggleEventVoting(deps, {
-      id: event.id,
-      manualState: "closed",
-    });
-    expect(closed.manualState).toBe("closed");
-    expect(closed.status).toBe("closed");
-    expect(closed.isRosterLocked).toBe(false);
-
-    const persisted = await getEventById(deps, { id: event.id });
-    expect(persisted.manualState).toBe("closed");
-    expect(persisted.isRosterLocked).toBe(false);
-  });
-
-  it("clears expired endsAt when toggling voting ON so voting stays open immediately", async () => {
-    const deps = { db: ctx.db, session: adminSession(), now: FIXED_NOW };
-    const pastStart = new Date("2026-11-30T10:00:00.000Z");
-    const pastEnd = new Date("2026-11-30T18:00:00.000Z");
-
-    const event = await createEvent(deps, {
-      name: "Past Event",
-      startsAt: pastStart,
-      endsAt: pastEnd,
-    });
-    expect(event.status).toBe("closed");
-    expect(event.isRosterLocked).toBe(false);
-
-    const reopened = await toggleEventVoting(deps, {
-      id: event.id,
-      manualState: "open",
-    });
-    expect(reopened.manualState).toBe("open");
-    expect(reopened.endsAt).toBeNull();
-    expect(reopened.status).toBe("open");
-    expect(reopened.isRosterLocked).toBe(true);
-
-    // Also clears endsAt when endsAt === now
-    const atExactEnd = await updateEvent(deps, {
-      id: event.id,
-      endsAt: FIXED_NOW,
-    });
-    expect(atExactEnd.status).toBe("closed");
-    expect(atExactEnd.isRosterLocked).toBe(false);
-    const reopenedAtBoundary = await toggleEventVoting(deps, {
-      id: event.id,
-      manualState: "open",
-    });
-    expect(reopenedAtBoundary.endsAt).toBeNull();
-    expect(reopenedAtBoundary.status).toBe("open");
-  });
-
-  it("re-arms automatic closing when updating endsAt to a future timestamp while open", async () => {
-    const deps = { db: ctx.db, session: adminSession(), now: FIXED_NOW };
-    const event = await createEvent(deps, { name: "Flexible Event" });
-
-    await toggleEventVoting(deps, { id: event.id, manualState: "open" });
-
-    const newEnd = new Date("2026-12-01T14:00:00.000Z");
-    const updated = await updateEvent(deps, { id: event.id, endsAt: newEnd });
-    expect(updated.manualState).toBe("open");
-    expect(updated.endsAt).toEqual(newEnd);
-    expect(updated.status).toBe("open");
-
-    const justBeforeEnd = await getEventById(
-      { ...deps, now: new Date("2026-12-01T13:59:59.000Z") },
-      { id: event.id },
-    );
-    expect(justBeforeEnd.status).toBe("open");
-    expect(justBeforeEnd.isRosterLocked).toBe(true);
-
-    const atEnd = await getEventById(
-      { ...deps, now: newEnd },
-      { id: event.id },
-    );
-    expect(atEnd.status).toBe("closed");
-    expect(atEnd.isRosterLocked).toBe(false);
-
-    // Clearing endsAt while open keeps voting open again
-    const cleared = await updateEvent(deps, { id: event.id, endsAt: null });
-    expect(cleared.endsAt).toBeNull();
-    expect(cleared.status).toBe("open");
-
-    // Clearing startsAt is also supported
-    const withStart = await updateEvent(deps, {
-      id: event.id,
-      startsAt: new Date("2026-12-01T11:00:00.000Z"),
-    });
-    expect(withStart.startsAt).toEqual(new Date("2026-12-01T11:00:00.000Z"));
-    const clearedStart = await updateEvent(deps, {
-      id: event.id,
-      startsAt: null,
-    });
-    expect(clearedStart.startsAt).toBeNull();
-    expect(clearedStart.status).toBe("open");
-  });
-
-  it("unlocks the roster when manually toggled OFF during an active window while keeping existing Votes intact", async () => {
-    const deps = { db: ctx.db, session: adminSession(), now: FIXED_NOW };
-    const startsAt = new Date("2026-12-01T10:00:00.000Z");
-    const endsAt = new Date("2026-12-01T16:00:00.000Z");
-
-    const seeded = await seedEventFixture(ctx.db, {
-      name: "Active Window Event",
-      startsAt,
-      endsAt,
-      now: FIXED_NOW,
-      titles: [{ name: "King", gender: "male" }],
-      candidates: [{ name: "Bob", rollNo: "1CS-1", gender: "male" }],
-    });
-    const event = await getEventById(deps, { id: seeded.event.id });
-    expect(event.status).toBe("open");
-    expect(event.isRosterLocked).toBe(true);
-
-    await submitVote(
-      { db: ctx.db, now: FIXED_NOW, clientIp: "203.0.113.10" },
-      {
-        eventId: event.id,
-        choices: [
-          {
-            titleId: seeded.titles[0].id,
-            candidateId: seeded.candidates[0].id,
-          },
-        ],
-      },
-    );
-
-    const paused = await toggleEventVoting(deps, {
-      id: event.id,
-      manualState: "closed",
-    });
-    expect(paused.manualState).toBe("closed");
-    expect(paused.status).toBe("closed");
-    expect(paused.isRosterLocked).toBe(false);
-
-    const persistedPaused = await getEventById(deps, { id: event.id });
-    expect(persistedPaused.voteCount).toBe(1);
-    expect(persistedPaused.isRosterLocked).toBe(false);
-
-    const extended = await updateEvent(deps, {
-      id: event.id,
-      endsAt: new Date("2026-12-01T20:00:00.000Z"),
-    });
-    expect(extended.manualState).toBe("closed");
-    expect(extended.status).toBe("closed");
-    expect(extended.isRosterLocked).toBe(false);
-
-    const resumed = await toggleEventVoting(deps, {
-      id: event.id,
-      manualState: "open",
-    });
-    expect(resumed.manualState).toBe("open");
-    expect(resumed.status).toBe("open");
-    expect(resumed.isRosterLocked).toBe(true);
-    expect(resumed.endsAt).toEqual(new Date("2026-12-01T20:00:00.000Z"));
-  });
-
-  it("stays unlocked when manually closed before voting opens and rejects invalid toggle inputs", async () => {
-    const deps = { db: ctx.db, session: adminSession(), now: FIXED_NOW };
-    const event = await createEvent(deps, {
-      name: "Future Event",
-      startsAt: new Date("2026-12-10T10:00:00.000Z"),
-    });
-
-    const closed = await toggleEventVoting(deps, {
-      id: event.id,
-      manualState: "closed",
-    });
-    expect(closed.status).toBe("closed");
-    expect(closed.manualState).toBe("closed");
-    expect(closed.isRosterLocked).toBe(false);
-
-    await expect(
-      toggleEventVoting(deps, { id: "not-a-uuid", manualState: "open" }),
-    ).rejects.toMatchObject({ code: "NOT_FOUND", status: 404 });
-
-    await expect(
-      toggleEventVoting(deps, {
-        id: "00000000-0000-4000-8000-000000000099",
-        manualState: "open",
-      }),
-    ).rejects.toMatchObject({ code: "NOT_FOUND", status: 404 });
-
-    await expect(
-      toggleEventVoting(deps, {
-        id: event.id,
-        manualState: "invalid" as "open",
-      }),
-    ).rejects.toMatchObject({ code: "VALIDATION_ERROR", status: 400 });
-  });
-
-  it("unlocks the roster when moving startsAt back to the future after an event already opened on schedule", async () => {
-    const deps = { db: ctx.db, session: adminSession(), now: FIXED_NOW };
-    const event = await createEvent(deps, {
-      name: "Already Started Event",
-      startsAt: new Date("2026-12-01T10:00:00.000Z"),
-    });
-    expect(event.status).toBe("open");
-    expect(event.isRosterLocked).toBe(true);
-
-    const rescheduled = await updateEvent(deps, {
-      id: event.id,
-      startsAt: new Date("2026-12-10T10:00:00.000Z"),
-    });
-    expect(rescheduled.status).toBe("scheduled");
-    expect(rescheduled.isRosterLocked).toBe(false);
-  });
-
-  it("opens, updates endsAt, and closes Events using the two-state voting lifecycle while syncing legacy fields", async () => {
+  it("opens, updates endsAt, and closes Events using the two-state voting lifecycle", async () => {
     const deps = { db: ctx.db, session: adminSession(), now: FIXED_NOW };
     const created = await createEvent(deps, { name: "Lifecycle Gala" });
     expect(created.isOpen).toBe(false);
     expect(created.endsAt).toBeNull();
+    expect(created.status).toBe("closed");
 
     // Reject invalid or non-future endsAt when opening
     await expect(
@@ -575,7 +285,6 @@ describe("events service", () => {
     // Open without end time (manual close only)
     const openedManual = await openEventVoting(deps, { id: created.id });
     expect(openedManual.isOpen).toBe(true);
-    expect(openedManual.manualState).toBe("open");
     expect(openedManual.endsAt).toBeNull();
     expect(openedManual.status).toBe("open");
     expect(openedManual.isRosterLocked).toBe(true);
@@ -597,13 +306,12 @@ describe("events service", () => {
       }),
     ).rejects.toMatchObject({ code: "VALIDATION_ERROR", status: 400 });
 
-    // Set, extend, shorten, and clear endsAt while open
+    // Set, shorten, extend, and clear endsAt while open
     const withEnd = await updateEventEndsAt(deps, {
       id: created.id,
       endsAt: futureEnd,
     });
     expect(withEnd.isOpen).toBe(true);
-    expect(withEnd.manualState).toBe("open");
     expect(withEnd.endsAt).toEqual(futureEnd);
     expect(withEnd.status).toBe("open");
 
@@ -626,7 +334,6 @@ describe("events service", () => {
       endsAt: null,
     });
     expect(cleared.isOpen).toBe(true);
-    expect(cleared.manualState).toBe("open");
     expect(cleared.endsAt).toBeNull();
     expect(cleared.status).toBe("open");
 
@@ -634,7 +341,6 @@ describe("events service", () => {
     await updateEventEndsAt(deps, { id: created.id, endsAt: futureEnd });
     const closed = await closeEventVoting(deps, { id: created.id });
     expect(closed.isOpen).toBe(false);
-    expect(closed.manualState).toBe("closed");
     expect(closed.endsAt).toBeNull();
     expect(closed.status).toBe("closed");
     expect(closed.isRosterLocked).toBe(false);
@@ -645,7 +351,6 @@ describe("events service", () => {
       endsAt: futureEnd,
     });
     expect(reopenedWithEnd.isOpen).toBe(true);
-    expect(reopenedWithEnd.manualState).toBe("open");
     expect(reopenedWithEnd.endsAt).toEqual(futureEnd);
     expect(reopenedWithEnd.status).toBe("open");
 
@@ -677,7 +382,6 @@ describe("events service", () => {
       endsAt: nextEnd,
     });
     expect(reopenedFromAutoClose.isOpen).toBe(true);
-    expect(reopenedFromAutoClose.manualState).toBe("open");
     expect(reopenedFromAutoClose.endsAt).toEqual(nextEnd);
     expect(reopenedFromAutoClose.status).toBe("open");
 
@@ -694,27 +398,61 @@ describe("events service", () => {
       },
     );
     expect(reopenedManualFromAutoClose.isOpen).toBe(true);
-    expect(reopenedManualFromAutoClose.manualState).toBe("open");
     expect(reopenedManualFromAutoClose.endsAt).toBeNull();
     expect(reopenedManualFromAutoClose.status).toBe("open");
-
-    // Legacy toggleEventVoting keeps isOpen synchronized
-    const legacyClosed = await toggleEventVoting(afterNextEndDeps, {
-      id: created.id,
-      manualState: "closed",
-    });
-    expect(legacyClosed.isOpen).toBe(false);
-    expect(legacyClosed.manualState).toBe("closed");
-
-    const legacyOpened = await toggleEventVoting(afterNextEndDeps, {
-      id: created.id,
-      manualState: "open",
-    });
-    expect(legacyOpened.isOpen).toBe(true);
-    expect(legacyOpened.manualState).toBe("open");
 
     // List summary also exposes isOpen
     const listed = await listEvents(afterNextEndDeps);
     expect(listed[0]?.isOpen).toBe(true);
+  });
+
+  it("unlocks the roster when manually closed while keeping existing Votes intact, and clears endsAt", async () => {
+    const deps = { db: ctx.db, session: adminSession(), now: FIXED_NOW };
+    const endsAt = new Date("2026-12-01T16:00:00.000Z");
+
+    const seeded = await seedEventFixture(ctx.db, {
+      name: "Active Window Event",
+      isOpen: true,
+      endsAt,
+      now: FIXED_NOW,
+      titles: [{ name: "King", gender: "male" }],
+      candidates: [{ name: "Bob", rollNo: "1CS-1", gender: "male" }],
+    });
+    const event = await getEventById(deps, { id: seeded.event.id });
+    expect(event.status).toBe("open");
+    expect(event.isRosterLocked).toBe(true);
+
+    await submitVote(
+      { db: ctx.db, now: FIXED_NOW, clientIp: "203.0.113.10" },
+      {
+        eventId: event.id,
+        choices: [
+          {
+            titleId: seeded.titles[0].id,
+            candidateId: seeded.candidates[0].id,
+          },
+        ],
+      },
+    );
+
+    const paused = await closeEventVoting(deps, { id: event.id });
+    expect(paused.isOpen).toBe(false);
+    expect(paused.endsAt).toBeNull();
+    expect(paused.status).toBe("closed");
+    expect(paused.isRosterLocked).toBe(false);
+
+    const persistedPaused = await getEventById(deps, { id: event.id });
+    expect(persistedPaused.voteCount).toBe(1);
+    expect(persistedPaused.isRosterLocked).toBe(false);
+
+    const newEnd = new Date("2026-12-01T20:00:00.000Z");
+    const resumed = await openEventVoting(deps, {
+      id: event.id,
+      endsAt: newEnd,
+    });
+    expect(resumed.isOpen).toBe(true);
+    expect(resumed.status).toBe("open");
+    expect(resumed.isRosterLocked).toBe(true);
+    expect(resumed.endsAt).toEqual(newEnd);
   });
 });

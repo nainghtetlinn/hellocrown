@@ -15,7 +15,6 @@ import { isAdminSession } from "@/lib/auth/admin-guard";
 import { getServerSession } from "@/lib/auth/session";
 import { getVotingTimingLabel } from "@/lib/events/datetime";
 import { type AdminEventSummary, listEvents } from "@/lib/events/service";
-import { resolveVotingStatus } from "@/lib/events/state-machine";
 import { cn } from "@/lib/utils";
 import { AdminHeader } from "./admin-header";
 import { FeaturedEventToggle } from "./featured-event-toggle";
@@ -39,10 +38,12 @@ function VotingTimingLabel({ label }: { label: string | null }) {
 }
 
 function getCardVotingMeta(event: AdminEventSummary, serverNow: Date) {
-  const windowInput = { isOpen: event.isOpen, endsAt: event.endsAt };
   return {
-    votingStatus: resolveVotingStatus(windowInput, serverNow),
-    timingLabel: getVotingTimingLabel(windowInput, serverNow),
+    votingStatus: event.status,
+    timingLabel: getVotingTimingLabel(
+      { isOpen: event.isOpen, endsAt: event.endsAt },
+      serverNow,
+    ),
   };
 }
 

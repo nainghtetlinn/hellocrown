@@ -142,9 +142,8 @@ export async function submitVote(
 
     const status = resolveEventStatus(
       {
-        startsAt: event.startsAt,
+        isOpen: event.isOpen,
         endsAt: event.endsAt,
-        manualState: event.manualState,
       },
       now,
     );
@@ -152,9 +151,7 @@ export async function submitVote(
     if (status !== "open") {
       throw new VoteError(
         "VOTING_CLOSED",
-        status === "scheduled"
-          ? "Voting has not opened yet for this event."
-          : "Voting is closed and no longer accepting votes.",
+        "Voting is closed and no longer accepting votes.",
       );
     }
 

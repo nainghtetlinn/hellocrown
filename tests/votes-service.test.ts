@@ -3,9 +3,10 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { events, titleChoices, votes } from "@/db/schema";
 import { createCandidate, deleteCandidate } from "@/lib/candidates/service";
 import {
+  closeEventVoting,
   createEvent,
   getEventById,
-  toggleEventVoting,
+  openEventVoting,
 } from "@/lib/events/service";
 import { createTitle, deleteTitle } from "@/lib/titles/service";
 import { MAX_VOTES_PER_IP, submitVote, VoteError } from "@/lib/votes/service";
@@ -48,9 +49,8 @@ describe("submitVote", () => {
 
   async function seedOpenEvent(options?: {
     withEmptyTitle?: boolean;
-    startsAt?: Date | null;
     endsAt?: Date | null;
-    manualOpen?: boolean;
+    isOpen?: boolean;
   }) {
     const seededCandidates: Array<{
       name: string;
@@ -69,9 +69,8 @@ describe("submitVote", () => {
     }
 
     const seeded = await seedEventFixture(ctx.db, {
-      startsAt: options?.startsAt ?? null,
+      isOpen: options?.isOpen ?? true,
       endsAt: options?.endsAt ?? null,
-      manualState: options?.manualOpen === false ? null : "open",
       now: FIXED_NOW,
       titles: [
         { name: "King", gender: "male" },
@@ -142,18 +141,13 @@ describe("submitVote", () => {
     );
   });
 
-  it("allows omitting Titles with zero eligible Candidates when opening via schedule", async () => {
-    const startsAt = new Date("2026-12-01T11:00:00.000Z");
+  it("allows omitting Titles with zero eligible Candidates when open with an end time", async () => {
+    const endsAt = new Date("2026-12-01T14:00:00.000Z");
     const { event, king, mrPopular, bob, charlie } = await seedOpenEvent({
       withEmptyTitle: true,
-      startsAt: new Date("2026-12-01T13:00:00.000Z"),
-      manualOpen: false,
+      endsAt,
+      isOpen: true,
     });
-
-    await ctx.db
-      .update(events)
-      .set({ startsAt })
-      .where(eq(events.id, event.id));
 
     const before = await getEventById(adminDeps(), { id: event.id });
     expect(before.status).toBe("open");
@@ -180,11 +174,10 @@ describe("submitVote", () => {
     expect(after.isRosterLocked).toBe(true);
   });
 
-  it("rejects voting when the Event is draft, scheduled, or closed", async () => {
+  it("rejects voting when the Event is never opened, auto-closed by endsAt, or manually closed", async () => {
     const { event, king, mrPopular, queen, bob, alice } = await seedOpenEvent({
-      startsAt: new Date("2026-12-01T14:00:00.000Z"),
       endsAt: new Date("2026-12-01T16:00:00.000Z"),
-      manualOpen: false,
+      isOpen: true,
     });
 
     const choices = [
@@ -193,19 +186,7 @@ describe("submitVote", () => {
       { titleId: queen.id, candidateId: alice!.id },
     ];
 
-    // scheduled
-    await expect(
-      submitVote(
-        {
-          db: ctx.db,
-          now: new Date("2026-12-01T12:00:00.000Z"),
-          clientIp: "203.0.113.30",
-        },
-        { eventId: event.id, choices },
-      ),
-    ).rejects.toMatchObject({ code: "VOTING_CLOSED", status: 409 });
-
-    // closed by endsAt
+    // auto-closed by endsAt
     await expect(
       submitVote(
         {
@@ -218,10 +199,7 @@ describe("submitVote", () => {
     ).rejects.toMatchObject({ code: "VOTING_CLOSED", status: 409 });
 
     // manually closed inside window
-    await toggleEventVoting(adminDeps(), {
-      id: event.id,
-      manualState: "closed",
-    });
+    await closeEventVoting(adminDeps(), { id: event.id });
     await expect(
       submitVote(
         {
@@ -233,12 +211,12 @@ describe("submitVote", () => {
       ),
     ).rejects.toMatchObject({ code: "VOTING_CLOSED", status: 409 });
 
-    // draft event
-    const draftEvent = await createEvent(adminDeps(), { name: "Draft" });
+    // never-opened event starts closed
+    const closedEvent = await createEvent(adminDeps(), { name: "Closed" });
     await expect(
       submitVote(
         { db: ctx.db, now: FIXED_NOW, clientIp: "203.0.113.30" },
-        { eventId: draftEvent.id, choices: [] },
+        { eventId: closedEvent.id, choices: [] },
       ),
     ).rejects.toMatchObject({ code: "VOTING_CLOSED", status: 409 });
   });
@@ -371,9 +349,8 @@ describe("submitVote", () => {
     const emptyOpenEvent = await createEvent(adminDeps(), {
       name: "No Candidates Yet",
     });
-    await toggleEventVoting(adminDeps(), {
+    await openEventVoting(adminDeps(), {
       id: emptyOpenEvent.id,
-      manualState: "open",
     });
     await expect(
       submitVote(
@@ -543,7 +520,7 @@ describe("submitVote", () => {
   it("still enforces the 3-Vote per-IP cap when prior Votes are left with zero Title Choices after deleting a Title", async () => {
     const seeded = await seedEventFixture(ctx.db, {
       name: "IP Cap Retention Event",
-      manualState: "open",
+      isOpen: true,
       now: FIXED_NOW,
       titles: [{ name: "King", gender: "male" }],
       candidates: [{ name: "Bob", rollNo: "1CS-1", gender: "male" }],
@@ -562,10 +539,7 @@ describe("submitVote", () => {
       );
     }
 
-    await toggleEventVoting(adminDeps(), {
-      id: seeded.event.id,
-      manualState: "closed",
-    });
+    await closeEventVoting(adminDeps(), { id: seeded.event.id });
     await deleteTitle(adminDeps(), { eventId: seeded.event.id, id: king.id });
 
     // Confirm all 3 parent Vote rows remain with 0 Title Choices
@@ -587,10 +561,7 @@ describe("submitVote", () => {
       name: "Prince",
       gender: "male",
     });
-    await toggleEventVoting(adminDeps(), {
-      id: seeded.event.id,
-      manualState: "open",
-    });
+    await openEventVoting(adminDeps(), { id: seeded.event.id });
 
     await expect(
       submitVote(
@@ -618,7 +589,7 @@ describe("submitVote", () => {
   it("rejects stale Votes with INCOMPLETE_VOTE or INVALID_CHOICE after a close -> edit -> reopen cycle", async () => {
     const seeded = await seedEventFixture(ctx.db, {
       name: "Stale Roster Event",
-      manualState: "open",
+      isOpen: true,
       now: FIXED_NOW,
       titles: [{ name: "King", gender: "male" }],
       candidates: [{ name: "Bob", rollNo: "1CS-1", gender: "male" }],
@@ -627,19 +598,13 @@ describe("submitVote", () => {
     const [bob] = seeded.candidates;
 
     // Close -> add a new Title -> reopen
-    await toggleEventVoting(adminDeps(), {
-      id: seeded.event.id,
-      manualState: "closed",
-    });
+    await closeEventVoting(adminDeps(), { id: seeded.event.id });
     const mrPopular = await createTitle(adminDeps(), {
       eventId: seeded.event.id,
       name: "Mr. Popular",
       gender: "male",
     });
-    await toggleEventVoting(adminDeps(), {
-      id: seeded.event.id,
-      manualState: "open",
-    });
+    await openEventVoting(adminDeps(), { id: seeded.event.id });
 
     // Stale Vote missing the newly added Title -> INCOMPLETE_VOTE
     await expect(
@@ -653,10 +618,7 @@ describe("submitVote", () => {
     ).rejects.toMatchObject({ code: "INCOMPLETE_VOTE", status: 400 });
 
     // Close -> remove Bob and add Charlie -> reopen
-    await toggleEventVoting(adminDeps(), {
-      id: seeded.event.id,
-      manualState: "closed",
-    });
+    await closeEventVoting(adminDeps(), { id: seeded.event.id });
     const charlie = await createCandidate(adminDeps(), {
       eventId: seeded.event.id,
       name: "Charlie",
@@ -674,10 +636,7 @@ describe("submitVote", () => {
       eventId: seeded.event.id,
       id: bob.id,
     });
-    await toggleEventVoting(adminDeps(), {
-      id: seeded.event.id,
-      manualState: "open",
-    });
+    await openEventVoting(adminDeps(), { id: seeded.event.id });
 
     // Stale Vote referencing the deleted Candidate -> INVALID_CHOICE
     await expect(

@@ -7,7 +7,6 @@ import {
   getFeaturedEventPublicView,
   openEventVoting,
   setFeaturedEvent,
-  toggleEventVoting,
 } from "@/lib/events/service";
 import { createTitle, reorderTitles } from "@/lib/titles/service";
 import { adminSession, createTestContext, type TestContext } from "./harness";
@@ -67,7 +66,7 @@ describe("getFeaturedEventPublicView", () => {
     expect(view).toBeNull();
   });
 
-  it("returns ordered Titles with only gender-matching Candidates and omits Titles with zero eligible Candidates", async () => {
+  it("returns ordered Titles with only gender-matching Candidates and omits Titles with zero eligible Candidates when open", async () => {
     const deps = adminDeps();
 
     const otherEvent = await createEvent(deps, { name: "Other Event" });
@@ -81,8 +80,6 @@ describe("getFeaturedEventPublicView", () => {
 
     const featured = await createEvent(deps, {
       name: "2026-2027 Fresher Welcome",
-      startsAt: new Date("2026-12-01T14:00:00.000Z"),
-      endsAt: new Date("2026-12-01T16:00:00.000Z"),
     });
     await setFeaturedEvent(deps, { eventId: featured.id });
 
@@ -138,6 +135,9 @@ describe("getFeaturedEventPublicView", () => {
       },
     );
 
+    const endsAt = new Date("2026-12-01T16:00:00.000Z");
+    await openEventVoting(deps, { id: featured.id, endsAt });
+
     const view = await getFeaturedEventPublicView({
       db: ctx.db,
       now: FIXED_NOW,
@@ -146,9 +146,8 @@ describe("getFeaturedEventPublicView", () => {
     expect(view).not.toBeNull();
     expect(view?.id).toBe(featured.id);
     expect(view?.name).toBe("2026-2027 Fresher Welcome");
-    expect(view?.status).toBe("scheduled");
-    expect(view?.startsAt).toEqual(new Date("2026-12-01T14:00:00.000Z"));
-    expect(view?.endsAt).toEqual(new Date("2026-12-01T16:00:00.000Z"));
+    expect(view?.status).toBe("open");
+    expect(view?.endsAt).toEqual(endsAt);
     expect(view?.serverNow).toEqual(FIXED_NOW);
 
     expect(view?.titles.map((t) => t.name)).toEqual([
@@ -189,7 +188,6 @@ describe("getFeaturedEventPublicView", () => {
       "id",
       "name",
       "serverNow",
-      "startsAt",
       "status",
       "titles",
     ]);
@@ -218,7 +216,6 @@ describe("getFeaturedEventPublicView", () => {
 
     const featured = await createEvent(deps, {
       name: "Male Only So Far",
-      startsAt: new Date("2026-12-01T14:00:00.000Z"),
     });
     await setFeaturedEvent(deps, { eventId: featured.id });
     await createTitle(deps, {
@@ -238,6 +235,7 @@ describe("getFeaturedEventPublicView", () => {
       gender: "male",
       photo: photo(),
     });
+    await openEventVoting(deps, { id: featured.id });
 
     const view = await getFeaturedEventPublicView({
       db: ctx.db,
@@ -247,99 +245,7 @@ describe("getFeaturedEventPublicView", () => {
     expect(view?.titles.map((t) => t.name)).toEqual(["King"]);
   });
 
-  it("reflects draft, scheduled, open, and closed statuses dynamically including manual toggles and omits titles when draft or closed", async () => {
-    const deps = adminDeps();
-
-    const draft = await createEvent(deps, { name: "Draft Event" });
-    await setFeaturedEvent(deps, { eventId: draft.id });
-    await createTitle(deps, {
-      eventId: draft.id,
-      name: "King",
-      gender: "male",
-    });
-    await createCandidate(deps, {
-      eventId: draft.id,
-      name: "Draft Candidate",
-      rollNo: "D-1",
-      gender: "male",
-      photo: photo(),
-    });
-
-    const draftView = await getFeaturedEventPublicView({
-      db: ctx.db,
-      now: FIXED_NOW,
-    });
-    expect(draftView?.status).toBe("draft");
-    expect(draftView?.titles).toEqual([]);
-
-    const scheduled = await createEvent(deps, {
-      name: "Scheduled Event",
-      startsAt: new Date("2026-12-01T13:00:00.000Z"),
-      endsAt: new Date("2026-12-01T15:00:00.000Z"),
-    });
-    await setFeaturedEvent(deps, { eventId: scheduled.id });
-    await createTitle(deps, {
-      eventId: scheduled.id,
-      name: "King",
-      gender: "male",
-    });
-    await createCandidate(deps, {
-      eventId: scheduled.id,
-      name: "Scheduled Candidate",
-      rollNo: "S-1",
-      gender: "male",
-      photo: photo(),
-    });
-
-    const scheduledView = await getFeaturedEventPublicView({
-      db: ctx.db,
-      now: new Date("2026-12-01T12:30:00.000Z"),
-    });
-    expect(scheduledView?.status).toBe("scheduled");
-    expect(scheduledView?.titles).toHaveLength(1);
-
-    const openView = await getFeaturedEventPublicView({
-      db: ctx.db,
-      now: new Date("2026-12-01T13:30:00.000Z"),
-    });
-    expect(openView?.status).toBe("open");
-    expect(openView?.titles).toHaveLength(1);
-
-    const closedView = await getFeaturedEventPublicView({
-      db: ctx.db,
-      now: new Date("2026-12-01T15:00:00.000Z"),
-    });
-    expect(closedView?.status).toBe("closed");
-    expect(closedView?.titles).toEqual([]);
-
-    // Manual override ON opens immediately even before startsAt
-    await toggleEventVoting(deps, {
-      id: scheduled.id,
-      manualState: "open",
-    });
-    expect(
-      (
-        await getFeaturedEventPublicView({
-          db: ctx.db,
-          now: new Date("2026-12-01T12:30:00.000Z"),
-        })
-      )?.status,
-    ).toBe("open");
-
-    // Manual override OFF closes immediately even inside the scheduled window
-    await toggleEventVoting(deps, {
-      id: scheduled.id,
-      manualState: "closed",
-    });
-    const manuallyClosedView = await getFeaturedEventPublicView({
-      db: ctx.db,
-      now: new Date("2026-12-01T13:30:00.000Z"),
-    });
-    expect(manuallyClosedView?.status).toBe("closed");
-    expect(manuallyClosedView?.titles).toEqual([]);
-  });
-
-  it("supports the two-state voting lifecycle with open/auto-ended/manual-closed public views", async () => {
+  it("returns closed with empty titles for never-opened, auto-ended, and manually closed Events", async () => {
     const deps = adminDeps();
 
     const event = await createEvent(deps, { name: "Two-State Public Gala" });
@@ -356,6 +262,15 @@ describe("getFeaturedEventPublicView", () => {
       gender: "male",
       photo: photo(),
     });
+
+    // Never opened -> closed, endsAt null, titles omitted
+    const initialClosedView = await getFeaturedEventPublicView({
+      db: ctx.db,
+      now: FIXED_NOW,
+    });
+    expect(initialClosedView?.status).toBe("closed");
+    expect(initialClosedView?.endsAt).toBeNull();
+    expect(initialClosedView?.titles).toEqual([]);
 
     // Open with a future end time
     const futureEnd = new Date("2026-12-01T14:00:00.000Z");

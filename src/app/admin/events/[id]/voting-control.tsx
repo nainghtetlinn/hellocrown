@@ -20,7 +20,7 @@ import {
   localDateTimeInputToIso,
   validateFutureEndTimeInput,
 } from "@/lib/events/datetime";
-import type { VotingStatus } from "@/lib/events/state-machine";
+import type { EventStatus } from "@/lib/events/state-machine";
 import {
   type ActionResult,
   closeEventVotingAction,
@@ -31,7 +31,7 @@ import {
 export type SerializedVotingEvent = {
   id: string;
   endsAt: string | null;
-  status: VotingStatus;
+  status: EventStatus;
   serverNow: string;
 };
 

@@ -11,11 +11,9 @@ import {
   EventError,
   openEventVoting,
   setFeaturedEvent,
-  toggleEventVoting,
   updateEvent,
   updateEventEndsAt,
 } from "@/lib/events/service";
-import type { EventManualState, EventStatus } from "@/lib/events/state-machine";
 import { getLazyObjectStorage } from "@/lib/storage/neon-s3";
 
 export type ActionFailure = {
@@ -77,16 +75,12 @@ async function runAdminEventAction<T extends object>(
 
 export async function createEventAction(input: {
   name: string;
-  startsAt?: string | null;
-  endsAt?: string | null;
   titles?: Array<{ name: string; gender: string }>;
 }): Promise<ActionResult<{ eventId: string }>> {
   return runAdminEventAction(async (session) => {
-    const startsAt = parseOptionalIsoDate(input.startsAt, "Start time");
-    const endsAt = parseOptionalIsoDate(input.endsAt, "End time");
     const created = await createEvent(
       { db: getDb(), session },
-      { name: input.name, startsAt, endsAt, titles: input.titles },
+      { name: input.name, titles: input.titles },
     );
     return { eventId: created.id };
   });
@@ -102,53 +96,6 @@ export async function renameEventAction(input: {
       { id: input.id, name: input.name },
     );
     return {};
-  });
-}
-
-export async function updateEventScheduleAction(input: {
-  id: string;
-  startsAt: string | null;
-  endsAt: string | null;
-}): Promise<
-  ActionResult<{
-    status: EventStatus;
-    endsAt: string | null;
-  }>
-> {
-  return runAdminEventAction(async (session) => {
-    const startsAt = parseOptionalIsoDate(input.startsAt, "Start time");
-    const endsAt = parseOptionalIsoDate(input.endsAt, "End time");
-    const updated = await updateEvent(
-      { db: getDb(), session },
-      { id: input.id, startsAt, endsAt },
-    );
-    revalidatePath(`/admin/events/${input.id}`);
-    return {
-      status: updated.status,
-      endsAt: updated.endsAt ? updated.endsAt.toISOString() : null,
-    };
-  });
-}
-
-export async function toggleEventVotingAction(input: {
-  id: string;
-  manualState: Exclude<EventManualState, null>;
-}): Promise<
-  ActionResult<{
-    status: EventStatus;
-    endsAt: string | null;
-  }>
-> {
-  return runAdminEventAction(async (session) => {
-    const updated = await toggleEventVoting(
-      { db: getDb(), session },
-      { id: input.id, manualState: input.manualState },
-    );
-    revalidatePath(`/admin/events/${input.id}`);
-    return {
-      status: updated.status,
-      endsAt: updated.endsAt ? updated.endsAt.toISOString() : null,
-    };
   });
 }
 

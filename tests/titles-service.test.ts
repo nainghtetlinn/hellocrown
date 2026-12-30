@@ -4,11 +4,12 @@ import { events, titleChoices, titles, votes } from "@/db/schema";
 import { AuthError } from "@/lib/auth/admin-guard";
 import { getEventResults } from "@/lib/events/results";
 import {
+  closeEventVoting,
   createEvent,
   deleteEvent,
   EventError,
   getEventById,
-  toggleEventVoting,
+  openEventVoting,
 } from "@/lib/events/service";
 import { PRESET_TITLES } from "@/lib/titles/constants";
 import {
@@ -291,26 +292,29 @@ describe("titles service", () => {
     ).toEqual([]);
   });
 
-  it("locks Title mutations while inside a scheduled open window and unlocks once endsAt passes", async () => {
+  it("locks Title mutations while open and unlocks once endsAt passes", async () => {
     const deps = { db: ctx.db, session: adminSession(), now: FIXED_NOW };
-    const scheduledEvent = await createEvent(deps, {
-      name: "Scheduled Event",
-      startsAt: new Date("2026-12-05T10:00:00.000Z"),
-      endsAt: new Date("2026-12-05T12:00:00.000Z"),
+    const timedEvent = await createEvent(deps, {
+      name: "Timed Event",
       titles: [
         { name: "King", gender: "male" },
         { name: "Queen", gender: "female" },
       ],
     });
-    const [t1, t2] = await listTitles(deps, { eventId: scheduledEvent.id });
+    const [t1, t2] = await listTitles(deps, { eventId: timedEvent.id });
 
-    // Unlocked while scheduled before startsAt
-    const renamedScheduled = await updateTitle(deps, {
-      eventId: scheduledEvent.id,
+    // Unlocked while closed before opening
+    const renamedClosed = await updateTitle(deps, {
+      eventId: timedEvent.id,
       id: t1.id,
-      name: "King Scheduled",
+      name: "King Prepared",
     });
-    expect(renamedScheduled.name).toBe("King Scheduled");
+    expect(renamedClosed.name).toBe("King Prepared");
+
+    await openEventVoting(deps, {
+      id: timedEvent.id,
+      endsAt: new Date("2026-12-05T12:00:00.000Z"),
+    });
 
     const duringWindowDeps = {
       ...deps,
@@ -319,24 +323,24 @@ describe("titles service", () => {
     for (const call of [
       () =>
         createTitle(duringWindowDeps, {
-          eventId: scheduledEvent.id,
+          eventId: timedEvent.id,
           name: "Prince",
           gender: "male",
         }),
       () =>
         updateTitle(duringWindowDeps, {
-          eventId: scheduledEvent.id,
+          eventId: timedEvent.id,
           id: t1.id,
           name: "Emperor",
         }),
       () =>
         reorderTitles(duringWindowDeps, {
-          eventId: scheduledEvent.id,
+          eventId: timedEvent.id,
           orderedIds: [t2.id, t1.id],
         }),
       () =>
         deleteTitle(duringWindowDeps, {
-          eventId: scheduledEvent.id,
+          eventId: timedEvent.id,
           id: t1.id,
         }),
     ]) {
@@ -353,17 +357,17 @@ describe("titles service", () => {
       now: new Date("2026-12-05T12:00:00.000Z"),
     };
     const reorderedAfterEnd = await reorderTitles(afterEndDeps, {
-      eventId: scheduledEvent.id,
+      eventId: timedEvent.id,
       orderedIds: [t2.id, t1.id],
     });
     expect(reorderedAfterEnd.map((t) => t.id)).toEqual([t2.id, t1.id]);
   });
 
-  it("locks Title mutations when manualState='open' and unlocks all operations after closing even with existing Votes", async () => {
+  it("locks Title mutations when isOpen=true and unlocks all operations after closing even with existing Votes", async () => {
     const deps = { db: ctx.db, session: adminSession(), now: FIXED_NOW };
     const seeded = await seedEventFixture(ctx.db, {
       name: "Manual Open",
-      manualState: "open",
+      isOpen: true,
       now: FIXED_NOW,
       titles: [
         { name: "King", gender: "male" },
@@ -409,7 +413,7 @@ describe("titles service", () => {
       });
     }
 
-    await toggleEventVoting(deps, { id: event.id, manualState: "closed" });
+    await closeEventVoting(deps, { id: event.id });
 
     const prince = await createTitle(deps, {
       eventId: event.id,
@@ -490,7 +494,7 @@ describe("titles service", () => {
     const deps = { db: ctx.db, session: adminSession(), now: FIXED_NOW };
     const seeded = await seedEventFixture(ctx.db, {
       name: "Title Gender Lock Event",
-      manualState: "open",
+      isOpen: true,
       now: FIXED_NOW,
       titles: [
         { name: "King", gender: "male" },
@@ -507,10 +511,7 @@ describe("titles service", () => {
         choices: [{ titleId: king.id, candidateId: seeded.candidates[0].id }],
       },
     );
-    await toggleEventVoting(deps, {
-      id: seeded.event.id,
-      manualState: "closed",
-    });
+    await closeEventVoting(deps, { id: seeded.event.id });
 
     // King has 1 Title Choice -> gender change blocked
     await expect(
@@ -557,7 +558,7 @@ describe("titles service", () => {
     const deps = { db: ctx.db, session: adminSession(), now: FIXED_NOW };
     const seeded = await seedEventFixture(ctx.db, {
       name: "Cascade Title Event",
-      manualState: "open",
+      isOpen: true,
       now: FIXED_NOW,
       titles: [
         { name: "King", gender: "male" },
@@ -578,10 +579,7 @@ describe("titles service", () => {
         ],
       },
     );
-    await toggleEventVoting(deps, {
-      id: seeded.event.id,
-      manualState: "closed",
-    });
+    await closeEventVoting(deps, { id: seeded.event.id });
 
     // Delete first Title -> second Title's Title Choice remains intact
     await deleteTitle(deps, { eventId: seeded.event.id, id: king.id });
@@ -700,7 +698,7 @@ describe("titles service", () => {
     ]);
 
     // Rejects batch when roster is locked
-    await toggleEventVoting(deps, { id: event.id, manualState: "open" });
+    await openEventVoting(deps, { id: event.id });
     await expect(
       createTitles(deps, {
         eventId: event.id,

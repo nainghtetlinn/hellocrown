@@ -3,7 +3,6 @@ import { createDb, type Database } from "@/db";
 import { runMigrations } from "@/db/migrate";
 import { candidates, events, titles } from "@/db/schema";
 import type { SessionInfo, SessionUser } from "@/lib/auth/admin-guard";
-import type { EventManualState } from "@/lib/events/state-machine";
 import type {
   ObjectStorage,
   PutObjectInput,
@@ -186,9 +185,8 @@ export async function seedEventFixture(
   input: {
     name?: string;
     isFeatured?: boolean;
-    startsAt?: Date | null;
+    isOpen?: boolean;
     endsAt?: Date | null;
-    manualState?: EventManualState;
     now?: Date;
     titles: Array<{ name: string; gender: Gender }>;
     candidates: Array<{ name: string; rollNo: string; gender: Gender }>;
@@ -202,9 +200,8 @@ export async function seedEventFixture(
       .values({
         name: input.name ?? "2026-2027 Fresher Welcome",
         isFeatured: input.isFeatured ?? false,
-        startsAt: input.startsAt ?? null,
+        isOpen: input.isOpen ?? false,
         endsAt: input.endsAt ?? null,
-        manualState: input.manualState ?? null,
         createdAt: now,
         updatedAt: now,
       })

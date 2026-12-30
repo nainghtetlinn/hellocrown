@@ -7,11 +7,9 @@ import type { ObjectStorage } from "@/lib/storage/types";
 import { type Gender, isValidGender } from "@/lib/titles/constants";
 import { normalizeUuid } from "@/lib/uuid";
 import {
-  type EventManualState,
   type EventStatus,
   isRosterLocked,
   resolveEventStatus,
-  resolveVotingStatus,
 } from "./state-machine";
 
 export type EventDeps = {
@@ -30,9 +28,7 @@ export type AdminEventSummary = {
   name: string;
   isFeatured: boolean;
   isOpen: boolean;
-  startsAt: Date | null;
   endsAt: Date | null;
-  manualState: EventManualState;
   status: EventStatus;
   isRosterLocked: boolean;
   candidateCount: number;
@@ -60,7 +56,6 @@ export type PublicTitle = {
 export type FeaturedEventPublicView = {
   id: string;
   name: string;
-  startsAt: Date | null;
   endsAt: Date | null;
   status: EventStatus;
   serverNow: Date;
@@ -98,15 +93,6 @@ function assertValidDate(value: Date | null, fieldLabel: string): Date | null {
   return value;
 }
 
-function assertValidWindow(startsAt: Date | null, endsAt: Date | null): void {
-  if (startsAt !== null && endsAt !== null && endsAt <= startsAt) {
-    throw new EventError(
-      "VALIDATION_ERROR",
-      "End time must be after start time",
-    );
-  }
-}
-
 function assertValidFutureEndTime(
   value: Date | null | undefined,
   now: Date,
@@ -138,9 +124,8 @@ export function toAdminEventSummary(
   const titleCount = counts.titleCount ?? 0;
   const voteCount = counts.voteCount ?? 0;
   const windowInput = {
-    startsAt: row.startsAt,
+    isOpen: row.isOpen,
     endsAt: row.endsAt,
-    manualState: row.manualState,
   };
 
   return {
@@ -148,9 +133,7 @@ export function toAdminEventSummary(
     name: row.name,
     isFeatured: row.isFeatured,
     isOpen: row.isOpen,
-    startsAt: row.startsAt,
     endsAt: row.endsAt,
-    manualState: row.manualState,
     status: resolveEventStatus(windowInput, now),
     isRosterLocked: isRosterLocked(windowInput, now),
     candidateCount,
@@ -312,8 +295,6 @@ export async function createEvent(
   deps: EventDeps,
   input: {
     name: string;
-    startsAt?: Date | null;
-    endsAt?: Date | null;
     titles?: Array<{ name: string; gender: string }>;
   },
 ): Promise<AdminEventSummary> {
@@ -321,9 +302,6 @@ export async function createEvent(
   const now = deps.now ?? new Date();
 
   const name = normalizeName(input.name);
-  const startsAt = assertValidDate(input.startsAt ?? null, "Start time");
-  const endsAt = assertValidDate(input.endsAt ?? null, "End time");
-  assertValidWindow(startsAt, endsAt);
   const initialTitles = normalizeInitialTitles(input.titles);
 
   const created = await deps.db.transaction(async (tx) => {
@@ -331,8 +309,8 @@ export async function createEvent(
       .insert(events)
       .values({
         name,
-        startsAt,
-        endsAt,
+        isOpen: false,
+        endsAt: null,
         createdAt: now,
         updatedAt: now,
       })
@@ -362,8 +340,6 @@ export async function updateEvent(
   input: {
     id: string;
     name?: string;
-    startsAt?: Date | null;
-    endsAt?: Date | null;
   },
 ): Promise<AdminEventSummary> {
   requireAdmin(deps.session);
@@ -384,23 +360,11 @@ export async function updateEvent(
 
     const nextName =
       input.name !== undefined ? normalizeName(input.name) : existing.name;
-    const nextStartsAt =
-      input.startsAt !== undefined
-        ? assertValidDate(input.startsAt, "Start time")
-        : existing.startsAt;
-    const nextEndsAt =
-      input.endsAt !== undefined
-        ? assertValidDate(input.endsAt, "End time")
-        : existing.endsAt;
-
-    assertValidWindow(nextStartsAt, nextEndsAt);
 
     const [updated] = await tx
       .update(events)
       .set({
         name: nextName,
-        startsAt: nextStartsAt,
-        endsAt: nextEndsAt,
         updatedAt: now,
       })
       .where(eq(events.id, input.id))
@@ -422,7 +386,6 @@ async function updateEventVotingState(
     now: Date,
   ) => {
     isOpen: boolean;
-    manualState: Exclude<EventManualState, null>;
     endsAt: Date | null;
   },
 ): Promise<AdminEventSummary> {
@@ -448,7 +411,6 @@ async function updateEventVotingState(
       .update(events)
       .set({
         isOpen: patch.isOpen,
-        manualState: patch.manualState,
         endsAt: patch.endsAt,
         updatedAt: now,
       })
@@ -460,36 +422,6 @@ async function updateEventVotingState(
     }
 
     return toAdminEventSummary(updated, now);
-  });
-}
-
-export async function toggleEventVoting(
-  deps: EventDeps,
-  input: {
-    id: string;
-    manualState: Exclude<EventManualState, null>;
-  },
-): Promise<AdminEventSummary> {
-  requireAdmin(deps.session);
-  if (input.manualState !== "open" && input.manualState !== "closed") {
-    throw new EventError(
-      "VALIDATION_ERROR",
-      "Manual voting state must be either open or closed",
-    );
-  }
-
-  return await updateEventVotingState(deps, input.id, (existing, now) => {
-    const isOpening = input.manualState === "open";
-    const nextEndsAt =
-      isOpening && existing.endsAt !== null && existing.endsAt <= now
-        ? null
-        : existing.endsAt;
-
-    return {
-      isOpen: isOpening,
-      manualState: input.manualState,
-      endsAt: nextEndsAt,
-    };
   });
 }
 
@@ -506,7 +438,6 @@ export async function openEventVoting(
 
   return await updateEventVotingState({ ...deps, now }, input.id, () => ({
     isOpen: true,
-    manualState: "open",
     endsAt: nextEndsAt,
   }));
 }
@@ -519,7 +450,6 @@ export async function closeEventVoting(
 ): Promise<AdminEventSummary> {
   return await updateEventVotingState(deps, input.id, () => ({
     isOpen: false,
-    manualState: "closed",
     endsAt: null,
   }));
 }
@@ -533,7 +463,7 @@ export async function updateEventEndsAt(
 ): Promise<AdminEventSummary> {
   return await updateEventVotingState(deps, input.id, (existing, now) => {
     if (
-      resolveVotingStatus(
+      resolveEventStatus(
         { isOpen: existing.isOpen, endsAt: existing.endsAt },
         now,
       ) !== "open"
@@ -546,7 +476,6 @@ export async function updateEventEndsAt(
 
     return {
       isOpen: true,
-      manualState: "open",
       endsAt: assertValidFutureEndTime(input.endsAt, now),
     };
   });
@@ -659,9 +588,8 @@ export async function getFeaturedEventPublicView(
     .select({
       id: events.id,
       name: events.name,
-      startsAt: events.startsAt,
+      isOpen: events.isOpen,
       endsAt: events.endsAt,
-      manualState: events.manualState,
     })
     .from(events)
     .where(eq(events.isFeatured, true))
@@ -673,18 +601,16 @@ export async function getFeaturedEventPublicView(
 
   const status = resolveEventStatus(
     {
-      startsAt: eventRow.startsAt,
+      isOpen: eventRow.isOpen,
       endsAt: eventRow.endsAt,
-      manualState: eventRow.manualState,
     },
     now,
   );
 
-  if (status === "draft" || status === "closed") {
+  if (status === "closed") {
     return {
       id: eventRow.id,
       name: eventRow.name,
-      startsAt: eventRow.startsAt,
       endsAt: eventRow.endsAt,
       status,
       serverNow: now,
@@ -736,7 +662,6 @@ export async function getFeaturedEventPublicView(
   return {
     id: eventRow.id,
     name: eventRow.name,
-    startsAt: eventRow.startsAt,
     endsAt: eventRow.endsAt,
     status,
     serverNow: now,

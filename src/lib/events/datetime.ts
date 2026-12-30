@@ -1,4 +1,4 @@
-import { resolveVotingStatus, type VotingWindowInput } from "./state-machine";
+import { type EventWindowInput, resolveEventStatus } from "./state-machine";
 
 function pad2(n: number): string {
   return String(n).padStart(2, "0");
@@ -32,24 +32,6 @@ export function formatEventTime(iso: string): string {
     minute: "2-digit",
     second: "2-digit",
   }).format(new Date(iso));
-}
-
-export function validateScheduleWindowInputs(
-  startsInput: string,
-  endsInput: string,
-  startsIso: string | null,
-  endsIso: string | null,
-): string | null {
-  if (startsInput.trim() && !startsIso) {
-    return "Start time must be a valid date.";
-  }
-  if (endsInput.trim() && !endsIso) {
-    return "End time must be a valid date.";
-  }
-  if (startsIso && endsIso && new Date(endsIso) <= new Date(startsIso)) {
-    return "End time must be after start time.";
-  }
-  return null;
 }
 
 export function validateFutureEndTimeInput(
@@ -117,10 +99,10 @@ export function formatCountdown(remainingMs: number): string {
 }
 
 export function getVotingTimingLabel(
-  input: VotingWindowInput,
+  input: EventWindowInput,
   now: Date,
 ): string | null {
-  const status = resolveVotingStatus(input, now);
+  const status = resolveEventStatus(input, now);
   if (status === "open") {
     return input.endsAt
       ? `Closes ${formatEventDateTime(input.endsAt.toISOString())}`

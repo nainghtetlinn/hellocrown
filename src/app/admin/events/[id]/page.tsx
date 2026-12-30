@@ -10,10 +10,6 @@ import { serializeCandidate } from "@/lib/candidates/serialize";
 import { listCandidates } from "@/lib/candidates/service";
 import { getEventResults } from "@/lib/events/results";
 import { EventError, getEventById } from "@/lib/events/service";
-import {
-  resolveVotingStatus,
-  type VotingStatus,
-} from "@/lib/events/state-machine";
 import { listTitles } from "@/lib/titles/service";
 import { AdminHeader } from "../../admin-header";
 import { SignOutButton } from "../../sign-out-button";
@@ -72,12 +68,7 @@ async function EventDetailContent({
   ]);
 
   const serializedCandidates = eventCandidates.map(serializeCandidate);
-  const fetchedAt = new Date();
-  const fetchedAtIso = fetchedAt.toISOString();
-  const votingStatus: VotingStatus = resolveVotingStatus(
-    { isOpen: event.isOpen, endsAt: event.endsAt },
-    fetchedAt,
-  );
+  const fetchedAtIso = new Date().toISOString();
 
   const titleChoiceCountsByTitle: Record<string, number> = {};
   const titleChoiceCountsByCandidate: Record<string, number> = {};
@@ -111,7 +102,7 @@ async function EventDetailContent({
               <h1 className="truncate text-2xl font-semibold tracking-tight">
                 {event.name}
               </h1>
-              <EventStatusBadge status={votingStatus} />
+              <EventStatusBadge status={event.status} />
             </div>
 
             <EventActions
@@ -143,7 +134,7 @@ async function EventDetailContent({
           event={{
             id: event.id,
             endsAt: event.endsAt ? event.endsAt.toISOString() : null,
-            status: votingStatus,
+            status: event.status,
             serverNow: fetchedAtIso,
           }}
         />

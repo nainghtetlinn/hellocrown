@@ -103,9 +103,8 @@ function assertEventUnlocked(event: EventRow, now: Date): void {
   if (
     isRosterLocked(
       {
-        startsAt: event.startsAt,
+        isOpen: event.isOpen,
         endsAt: event.endsAt,
-        manualState: event.manualState,
       },
       now,
     )

@@ -87,7 +87,7 @@ async function expectAlreadyVotedState(page: Page) {
 }
 
 test.describe("HelloCrown smoke E2E", () => {
-  test("Voter previews Candidates with countdown, submits a complete Vote once open, and sees already-voted state without countdown on reload", async ({
+  test("Voter sees neutral closed state, submits a complete Vote once open with closing countdown, and sees already-voted state without countdown on reload", async ({
     browser,
   }) => {
     const suffix = Date.now();
@@ -108,9 +108,8 @@ test.describe("HelloCrown smoke E2E", () => {
           .values({
             name: eventName,
             isFeatured: true,
-            startsAt: new Date(now + 60 * 60 * 1000),
-            endsAt: new Date(now + 2 * 60 * 60 * 1000),
-            manualState: null,
+            isOpen: false,
+            endsAt: null,
           })
           .returning();
         setCreatedEventId(createdEvent.id);
@@ -160,27 +159,26 @@ test.describe("HelloCrown smoke E2E", () => {
           },
         ]);
 
-        // 1. Preview state before scheduled start time
+        // 1. Neutral closed state before Admin starts voting
         await page.goto("/");
         await expect(
           page.getByRole("heading", { name: eventName }),
         ).toBeVisible();
-        await expect(page.getByRole("timer")).toContainText(/voting opens in/i);
-        await expect(page.getByText(/preview only/i)).toBeVisible();
-        await expect(page.getByText("Bob Candidate")).toBeVisible();
-        await expect(page.getByText("Alice Candidate")).toBeVisible();
+        await expect(
+          page.getByText("Voting is currently closed. Check back soon."),
+        ).toBeVisible();
+        await expect(page.getByRole("timer")).toHaveCount(0);
         await expect(
           page.getByRole("button", { name: /submit vote/i }),
         ).toHaveCount(0);
         await expectNoRemainingVotesOrTallyUi(page);
 
-        // 2. Open voting and reload
+        // 2. Open voting with a future end time and reload
         await db
           .update(events)
           .set({
-            startsAt: new Date(now - 5 * 60 * 1000),
+            isOpen: true,
             endsAt: new Date(now + 60 * 60 * 1000),
-            manualState: "open",
           })
           .where(eq(events.id, createdEvent.id));
 
@@ -252,7 +250,7 @@ test.describe("HelloCrown smoke E2E", () => {
           .values({
             name: eventName,
             isFeatured: true,
-            manualState: "open",
+            isOpen: true,
           })
           .returning();
         setCreatedEventId(createdEvent.id);
@@ -319,7 +317,7 @@ test.describe("HelloCrown smoke E2E", () => {
         // Admin pauses voting, deletes Bob, adds a new Title, and reopens while Voter tab stays open
         await db
           .update(events)
-          .set({ manualState: "closed" })
+          .set({ isOpen: false, endsAt: null })
           .where(eq(events.id, createdEvent.id));
         await db.delete(candidates).where(eq(candidates.id, bobStale.id));
         const [mrPopularTitle] = await db
@@ -333,7 +331,7 @@ test.describe("HelloCrown smoke E2E", () => {
           .returning();
         await db
           .update(events)
-          .set({ manualState: "open" })
+          .set({ isOpen: true })
           .where(eq(events.id, createdEvent.id));
 
         // Submitting stale Vote shows refresh prompt, refreshes the roster, and prunes deleted selection
@@ -371,7 +369,7 @@ test.describe("HelloCrown smoke E2E", () => {
     }
   });
 
-  test("Admin signs in, creates an Event with preset and custom Titles, uploads Candidate photos, toggles voting ON, verifies live private counts, and deletes the Event", async ({
+  test("Admin signs in, creates an Event with preset and custom Titles, uploads Candidate photos, starts voting via dialog, verifies live private counts, runs pause-to-edit, and deletes the Event", async ({
     browser,
   }) => {
     const adminEmail = process.env.E2E_ADMIN_EMAIL?.trim();
@@ -404,6 +402,7 @@ test.describe("HelloCrown smoke E2E", () => {
           .first()
           .click();
         await expect(adminPage).toHaveURL(/\/admin\/create$/);
+        await expect(adminPage.getByText(/voting schedule/i)).toHaveCount(0);
         await adminPage.getByLabel("Event name").fill(eventName);
         await adminPage.getByLabel(/King/).check();
         await adminPage.getByLabel(/Queen/).check();
@@ -461,9 +460,14 @@ test.describe("HelloCrown smoke E2E", () => {
           .click();
         await expect(adminPage.getByText("Alice Photo").first()).toBeVisible();
 
-        // 4. Toggle voting ON and verify roster locks
+        // 4. Start voting via Start Voting dialog and verify roster locks
         await adminPage
-          .getByRole("switch", { name: /turn voting on/i })
+          .getByRole("button", { name: /^start voting$/i })
+          .click();
+        const startDialog = adminPage.getByRole("dialog");
+        await expect(startDialog).toBeVisible();
+        await startDialog
+          .getByRole("button", { name: /^start voting$/i })
           .click();
         await expect(
           adminPage.getByText(
@@ -538,9 +542,9 @@ test.describe("HelloCrown smoke E2E", () => {
             .getByText("Alice Photo")
             .click();
 
-          // Close voting to unlock roster
+          // Close voting immediately to unlock roster
           await adminPage
-            .getByRole("switch", { name: /turn voting off/i })
+            .getByRole("button", { name: /^close voting$/i })
             .click();
           await expect(
             adminPage.getByText(
@@ -623,9 +627,14 @@ test.describe("HelloCrown smoke E2E", () => {
             adminPage.locator("li", { hasText: "Best Smile" }),
           ).toHaveCount(0);
 
-          // Reopen voting and confirm the stale Voter tab receives the refresh prompt and updated roster
+          // Reopen voting via Start Voting dialog and confirm the stale Voter tab receives the refresh prompt and updated roster
           await adminPage
-            .getByRole("switch", { name: /turn voting on/i })
+            .getByRole("button", { name: /^start voting$/i })
+            .click();
+          const reopenDialog = adminPage.getByRole("dialog");
+          await expect(reopenDialog).toBeVisible();
+          await reopenDialog
+            .getByRole("button", { name: /^start voting$/i })
             .click();
           await expect(
             adminPage.getByText(

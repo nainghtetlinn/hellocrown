@@ -5,14 +5,12 @@ import { AlreadyVotedPanel, VoteForm } from "@/components/vote-form";
 import { VotingCountdown } from "@/components/voting-countdown";
 import { getVotingTimingLabel } from "@/lib/events/datetime";
 import type { FeaturedEventPublicView } from "@/lib/events/service";
-import type { VotingStatus } from "@/lib/events/state-machine";
 
 export type SerializedFeaturedEvent = Omit<
   FeaturedEventPublicView,
-  "startsAt" | "endsAt" | "serverNow" | "status"
+  "endsAt" | "serverNow"
 > & {
   endsAt: string | null;
-  status: VotingStatus;
   serverNow: string;
 };
 

@@ -11,11 +11,6 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 
-export const eventManualStateEnum = pgEnum("event_manual_state", [
-  "open",
-  "closed",
-]);
-
 export const genderEnum = pgEnum("gender", ["male", "female"]);
 
 export const events = pgTable(
@@ -25,9 +20,7 @@ export const events = pgTable(
     name: text("name").notNull(),
     isFeatured: boolean("is_featured").notNull().default(false),
     isOpen: boolean("is_open").notNull().default(false),
-    startsAt: timestamp("starts_at", { withTimezone: true }),
     endsAt: timestamp("ends_at", { withTimezone: true }),
-    manualState: eventManualStateEnum("manual_state"),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow(),

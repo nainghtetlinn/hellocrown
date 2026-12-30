@@ -20,11 +20,12 @@ import {
 } from "@/lib/candidates/service";
 import { getEventResults } from "@/lib/events/results";
 import {
+  closeEventVoting,
   createEvent,
   deleteEvent,
   getEventById,
   listEvents,
-  toggleEventVoting,
+  openEventVoting,
 } from "@/lib/events/service";
 import { createTitle } from "@/lib/titles/service";
 import { submitVote } from "@/lib/votes/service";
@@ -495,18 +496,21 @@ describe("candidates service", () => {
     expect(remainingRows).toHaveLength(0);
   });
 
-  it("locks Candidate mutations only while voting is open (manual or scheduled) and allows pause-to-edit when draft, scheduled, or closed with Votes", async () => {
-    const scheduledEvent = await createEvent(deps(), {
-      name: "Scheduled Event",
-      startsAt: new Date("2026-12-05T10:00:00.000Z"),
-      endsAt: new Date("2026-12-05T12:00:00.000Z"),
+  it("locks Candidate mutations only while open and allows pause-to-edit when closed, auto-ended, or closed with Votes", async () => {
+    const timedEvent = await createEvent(deps(), {
+      name: "Timed Event",
     });
     const alice = await createCandidate(deps(), {
-      eventId: scheduledEvent.id,
+      eventId: timedEvent.id,
       name: "Alice",
       rollNo: "CS-01",
       gender: "female",
       photo: { body: makeJpeg(), contentType: "image/jpeg" },
+    });
+
+    await openEventVoting(deps(), {
+      id: timedEvent.id,
+      endsAt: new Date("2026-12-05T12:00:00.000Z"),
     });
 
     const putsBeforeLock = storage.putCalls.length;
@@ -518,7 +522,7 @@ describe("candidates service", () => {
     for (const call of [
       () =>
         createCandidate(duringWindowDeps, {
-          eventId: scheduledEvent.id,
+          eventId: timedEvent.id,
           name: "Bob",
           rollNo: "CS-02",
           gender: "male",
@@ -526,14 +530,14 @@ describe("candidates service", () => {
         }),
       () =>
         updateCandidate(duringWindowDeps, {
-          eventId: scheduledEvent.id,
+          eventId: timedEvent.id,
           id: alice.id,
           name: "Alice Edited",
           photo: { body: makeWebp(), contentType: "image/webp" },
         }),
       () =>
         deleteCandidate(duringWindowDeps, {
-          eventId: scheduledEvent.id,
+          eventId: timedEvent.id,
           id: alice.id,
         }),
     ]) {
@@ -552,7 +556,7 @@ describe("candidates service", () => {
       now: new Date("2026-12-05T12:00:00.000Z"),
     });
     const editedAfterEnd = await updateCandidate(afterEndDeps, {
-      eventId: scheduledEvent.id,
+      eventId: timedEvent.id,
       id: alice.id,
       name: "Alice After End",
     });
@@ -580,9 +584,8 @@ describe("candidates service", () => {
       photo: { body: makePng(), contentType: "image/png" },
     });
 
-    await toggleEventVoting(deps(), {
+    await openEventVoting(deps(), {
       id: manualEvent.id,
-      manualState: "open",
     });
     await submitVote(
       { db: ctx.db, now: FIXED_NOW, clientIp: "203.0.113.10" },
@@ -622,9 +625,8 @@ describe("candidates service", () => {
     }
     expect(storage.putCalls).toHaveLength(putsWhileOpen);
 
-    await toggleEventVoting(deps(), {
+    await closeEventVoting(deps(), {
       id: manualEvent.id,
-      manualState: "closed",
     });
 
     const carol = await createCandidate(deps(), {
@@ -663,7 +665,7 @@ describe("candidates service", () => {
       // Simulate event opening concurrently right while photo upload is in flight
       await ctx.db
         .update(events)
-        .set({ manualState: "open" })
+        .set({ isOpen: true })
         .where(eq(events.id, event.id));
       return stored;
     };
@@ -723,7 +725,7 @@ describe("candidates service", () => {
       photo: { body: makeWebp(), contentType: "image/webp" },
     });
 
-    await toggleEventVoting(deps(), { id: event.id, manualState: "open" });
+    await openEventVoting(deps(), { id: event.id });
     // Bob receives a Title Choice only in Mr. Popular (the second Title), not King.
     await submitVote(
       { db: ctx.db, now: FIXED_NOW, clientIp: "203.0.113.10" },
@@ -735,7 +737,7 @@ describe("candidates service", () => {
         ],
       },
     );
-    await toggleEventVoting(deps(), { id: event.id, manualState: "closed" });
+    await closeEventVoting(deps(), { id: event.id });
 
     // Changing gender on a Candidate with a recorded Title Choice fails with GENDER_LOCKED (409)
     // and rolls back any replacement photo uploaded during the attempt.
@@ -812,7 +814,7 @@ describe("candidates service", () => {
       photo: { body: makePng(), contentType: "image/png" },
     });
 
-    await toggleEventVoting(deps(), { id: event.id, manualState: "open" });
+    await openEventVoting(deps(), { id: event.id });
     // Vote 1 picks Bob (will be left with 0 Title Choices after Bob is deleted)
     await submitVote(
       { db: ctx.db, now: FIXED_NOW, clientIp: "203.0.113.10" },
@@ -829,7 +831,7 @@ describe("candidates service", () => {
         choices: [{ titleId: king.id, candidateId: charlie.id }],
       },
     );
-    await toggleEventVoting(deps(), { id: event.id, manualState: "closed" });
+    await closeEventVoting(deps(), { id: event.id });
 
     // Best-effort storage failure must not fail Candidate deletion
     const originalDelete = storage.delete.bind(storage);
