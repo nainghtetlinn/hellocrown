@@ -359,7 +359,7 @@ export function TitlesManager({
   const controlsDisabled = isRosterLocked || isBusy;
   const isEditingGenderLocked =
     editingTitle !== null && (titleChoiceCounts[editingTitle.id] ?? 0) > 0;
-  const deletingVoteCount =
+  const deletingTitleChoiceCount =
     deletingTitle !== null ? (titleChoiceCounts[deletingTitle.id] ?? 0) : 0;
 
   return (
@@ -754,7 +754,7 @@ export function TitlesManager({
             </DialogDescription>
           </DialogHeader>
 
-          {deletingVoteCount > 0 ? (
+          {deletingTitleChoiceCount > 0 ? (
             <div
               role="alert"
               className="flex items-start gap-2.5 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2.5 text-sm font-medium text-destructive"
@@ -764,7 +764,7 @@ export function TitlesManager({
                 aria-hidden="true"
               />
               <span>
-                {deletingVoteCount} vote(s) will be permanently deleted.
+                {deletingTitleChoiceCount} vote(s) will be permanently deleted.
               </span>
             </div>
           ) : null}

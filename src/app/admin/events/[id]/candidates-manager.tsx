@@ -501,7 +501,7 @@ export function CandidatesManager({
   const isEditingGenderLocked =
     editingCandidate !== null &&
     (titleChoiceCounts[editingCandidate.id] ?? 0) > 0;
-  const deletingVoteCount =
+  const deletingTitleChoiceCount =
     deletingCandidate !== null
       ? (titleChoiceCounts[deletingCandidate.id] ?? 0)
       : 0;
@@ -869,7 +869,7 @@ export function CandidatesManager({
             </DialogDescription>
           </DialogHeader>
 
-          {deletingVoteCount > 0 ? (
+          {deletingTitleChoiceCount > 0 ? (
             <div
               role="alert"
               className="flex items-start gap-2.5 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2.5 text-sm font-medium text-destructive"
@@ -879,7 +879,7 @@ export function CandidatesManager({
                 aria-hidden="true"
               />
               <span>
-                {deletingVoteCount} vote(s) will be permanently deleted.
+                {deletingTitleChoiceCount} vote(s) will be permanently deleted.
               </span>
             </div>
           ) : null}
