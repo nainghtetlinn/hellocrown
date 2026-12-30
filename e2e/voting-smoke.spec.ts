@@ -258,10 +258,15 @@ test.describe("HelloCrown smoke E2E", () => {
         await adminPage.getByRole("button", { name: /sign in/i }).click();
         await expect(adminPage).toHaveURL(/\/admin$/);
         await expect(
-          adminPage.getByRole("heading", { name: "Admin Console" }),
+          adminPage.getByRole("heading", { name: "Events" }),
         ).toBeVisible();
 
-        // 2. Create Event with preset (King, Queen) + custom (Best Smile) Titles
+        // 2. Navigate to /admin/create and create Event with preset (King, Queen) + custom (Best Smile) Titles
+        await adminPage
+          .getByRole("link", { name: /create event/i })
+          .first()
+          .click();
+        await expect(adminPage).toHaveURL(/\/admin\/create$/);
         await adminPage.getByLabel("Event name").fill(eventName);
         await adminPage.getByLabel(/King/).check();
         await adminPage.getByLabel(/Queen/).check();
@@ -270,18 +275,14 @@ test.describe("HelloCrown smoke E2E", () => {
         await expect(adminPage.getByText("Best Smile")).toBeVisible();
         await adminPage.getByRole("button", { name: /create event/i }).click();
 
-        const eventItem = adminPage.locator("li", { hasText: eventName });
-        await expect(eventItem).toBeVisible();
-
-        // Temporarily mark as Featured so a Voter can submit a live Ballot
-        await eventItem.getByRole("button", { name: /set featured/i }).click();
-        await expect(eventItem.getByText("Featured Event")).toBeVisible();
-
-        // Navigate to Event detail page
-        await eventItem.getByRole("link", { name: eventName }).click();
+        // Redirects straight to Event detail page
         await expect(adminPage).toHaveURL(/\/admin\/events\/[0-9a-f-]+$/i);
         const match = adminPage.url().match(/\/admin\/events\/([0-9a-f-]+)$/i);
         setCreatedEventId(match?.[1] ?? null);
+
+        // Temporarily mark as Featured so a Voter can submit a live Ballot
+        await adminPage.getByRole("button", { name: /set featured/i }).click();
+        await expect(adminPage.getByText("Featured Event")).toBeVisible();
 
         // 3. Upload Candidate photos (one Male, one Female)
         await adminPage.locator("#new-candidate-name").fill("Bob Photo");
@@ -370,19 +371,16 @@ test.describe("HelloCrown smoke E2E", () => {
           await expect(winnerRow).toContainText(/\b1\s*vote\b/i);
         }
 
-        // 7. Permanently delete the Event from /admin
-        await adminPage.getByRole("link", { name: /back to events/i }).click();
-        await expect(adminPage).toHaveURL(/\/admin$/);
-
-        const eventRow = adminPage.locator("li", { hasText: eventName });
-        await eventRow.getByRole("button", { name: /^delete$/i }).click();
+        // 7. Permanently delete the Event from /admin/events/[id]
+        await adminPage.getByRole("button", { name: /^delete$/i }).click();
         const dialog = adminPage.getByRole("dialog");
         await expect(dialog).toBeVisible();
         await dialog
           .getByRole("button", { name: /permanently delete/i })
           .click();
+        await expect(adminPage).toHaveURL(/\/admin$/);
         await expect(
-          adminPage.locator("li", { hasText: eventName }),
+          adminPage.getByRole("heading", { name: eventName }),
         ).toHaveCount(0);
         setCreatedEventId(null);
       });

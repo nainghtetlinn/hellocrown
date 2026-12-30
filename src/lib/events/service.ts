@@ -41,6 +41,7 @@ export type AdminEventSummary = {
   status: EventStatus;
   isRosterLocked: boolean;
   candidateCount: number;
+  titleCount: number;
   ballotCount: number;
   createdAt: Date;
   updatedAt: Date;
@@ -135,9 +136,14 @@ function shouldLatchVotingOpened(row: EventRow, now: Date): boolean {
 export function toAdminEventSummary(
   row: EventRow,
   now: Date,
-  counts: { candidateCount?: number; ballotCount?: number } = {},
+  counts: {
+    candidateCount?: number;
+    titleCount?: number;
+    ballotCount?: number;
+  } = {},
 ): AdminEventSummary {
   const candidateCount = counts.candidateCount ?? 0;
+  const titleCount = counts.titleCount ?? 0;
   const ballotCount = counts.ballotCount ?? 0;
   const windowInput = {
     startsAt: row.startsAt,
@@ -158,6 +164,7 @@ export function toAdminEventSummary(
     status: resolveEventStatus(windowInput, now),
     isRosterLocked: isRosterLocked(windowInput, now),
     candidateCount,
+    titleCount,
     ballotCount,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
@@ -174,25 +181,36 @@ export async function listEvents(
     .from(events)
     .orderBy(desc(events.isFeatured), desc(events.createdAt), desc(events.id));
 
-  const [candidateCountRows, ballotCountRows] = await Promise.all([
-    deps.db
-      .select({
-        eventId: candidates.eventId,
-        candidateCount: count(candidates.id),
-      })
-      .from(candidates)
-      .groupBy(candidates.eventId),
-    deps.db
-      .select({
-        eventId: ballots.eventId,
-        ballotCount: count(ballots.id),
-      })
-      .from(ballots)
-      .groupBy(ballots.eventId),
-  ]);
+  const [candidateCountRows, titleCountRows, ballotCountRows] =
+    await Promise.all([
+      deps.db
+        .select({
+          eventId: candidates.eventId,
+          candidateCount: count(candidates.id),
+        })
+        .from(candidates)
+        .groupBy(candidates.eventId),
+      deps.db
+        .select({
+          eventId: titles.eventId,
+          titleCount: count(titles.id),
+        })
+        .from(titles)
+        .groupBy(titles.eventId),
+      deps.db
+        .select({
+          eventId: ballots.eventId,
+          ballotCount: count(ballots.id),
+        })
+        .from(ballots)
+        .groupBy(ballots.eventId),
+    ]);
 
   const candidateCounts = new Map(
     candidateCountRows.map((row) => [row.eventId, Number(row.candidateCount)]),
+  );
+  const titleCounts = new Map(
+    titleCountRows.map((row) => [row.eventId, Number(row.titleCount)]),
   );
   const ballotCounts = new Map(
     ballotCountRows.map((row) => [row.eventId, Number(row.ballotCount)]),
@@ -201,6 +219,7 @@ export async function listEvents(
   return rows.map((row) =>
     toAdminEventSummary(row, now, {
       candidateCount: candidateCounts.get(row.id) ?? 0,
+      titleCount: titleCounts.get(row.id) ?? 0,
       ballotCount: ballotCounts.get(row.id) ?? 0,
     }),
   );
@@ -224,19 +243,25 @@ export async function getEventById(
     throw new EventError("NOT_FOUND", "Event not found");
   }
 
-  const [candidateCountRows, ballotCountRows] = await Promise.all([
-    deps.db
-      .select({ candidateCount: count(candidates.id) })
-      .from(candidates)
-      .where(eq(candidates.eventId, row.id)),
-    deps.db
-      .select({ ballotCount: count(ballots.id) })
-      .from(ballots)
-      .where(eq(ballots.eventId, row.id)),
-  ]);
+  const [candidateCountRows, titleCountRows, ballotCountRows] =
+    await Promise.all([
+      deps.db
+        .select({ candidateCount: count(candidates.id) })
+        .from(candidates)
+        .where(eq(candidates.eventId, row.id)),
+      deps.db
+        .select({ titleCount: count(titles.id) })
+        .from(titles)
+        .where(eq(titles.eventId, row.id)),
+      deps.db
+        .select({ ballotCount: count(ballots.id) })
+        .from(ballots)
+        .where(eq(ballots.eventId, row.id)),
+    ]);
 
   return toAdminEventSummary(row, now, {
     candidateCount: Number(candidateCountRows[0]?.candidateCount ?? 0),
+    titleCount: Number(titleCountRows[0]?.titleCount ?? 0),
     ballotCount: Number(ballotCountRows[0]?.ballotCount ?? 0),
   });
 }
@@ -335,7 +360,9 @@ export async function createEvent(
     return eventRow;
   });
 
-  return toAdminEventSummary(created, now);
+  return toAdminEventSummary(created, now, {
+    titleCount: initialTitles.length,
+  });
 }
 
 export async function updateEvent(

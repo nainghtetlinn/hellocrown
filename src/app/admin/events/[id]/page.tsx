@@ -1,4 +1,4 @@
-import { ArrowLeft, Crown, Lock, ShieldAlert, Star } from "lucide-react";
+import { ArrowLeft, Lock, ShieldAlert, Star } from "lucide-react";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
@@ -14,8 +14,10 @@ import { listCandidates } from "@/lib/candidates/service";
 import { getEventResults } from "@/lib/events/results";
 import { EventError, getEventById } from "@/lib/events/service";
 import { listTitles } from "@/lib/titles/service";
+import { AdminHeader } from "../../admin-header";
 import { SignOutButton } from "../../sign-out-button";
 import { CandidatesManager } from "./candidates-manager";
+import { EventActions } from "./event-actions";
 import { ResultsPanel } from "./results-panel";
 import { ScheduleControl } from "./schedule-control";
 import { TitlesManager } from "./titles-manager";
@@ -73,27 +75,10 @@ async function EventDetailContent({
 
   return (
     <div className="flex flex-1 flex-col">
-      <header className="border-b bg-background">
-        <div className="mx-auto flex h-16 max-w-5xl items-center justify-between px-6">
-          <div className="flex items-center gap-2.5">
-            <div className="flex size-8 items-center justify-center rounded-lg bg-primary/10 text-primary">
-              <Crown className="size-4" aria-hidden="true" />
-            </div>
-            <Link href="/admin" className="font-semibold tracking-tight">
-              HelloCrown Admin
-            </Link>
-          </div>
-          <div className="flex items-center gap-4">
-            <span className="hidden text-sm text-muted-foreground sm:inline">
-              {session.user.email}
-            </span>
-            <SignOutButton />
-          </div>
-        </div>
-      </header>
+      <AdminHeader email={session.user.email} />
 
       <main className="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-6 px-6 py-10">
-        <div className="flex flex-col gap-3">
+        <div className="flex flex-col gap-4">
           <Link
             href="/admin"
             className="inline-flex w-fit items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"
@@ -102,21 +87,29 @@ async function EventDetailContent({
             Back to Events
           </Link>
 
-          <div className="flex flex-wrap items-center gap-2.5">
-            <h1 className="text-2xl font-semibold tracking-tight">
-              {event.name}
-            </h1>
-            <EventStatusBadge status={event.status} />
-            <EventManualOverrideBadge
-              manualState={event.manualState}
-              status={event.status}
+          <div className="flex flex-col gap-3">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <h1 className="text-2xl font-semibold tracking-tight">
+                {event.name}
+              </h1>
+              <EventStatusBadge status={event.status} />
+              <EventManualOverrideBadge
+                manualState={event.manualState}
+                status={event.status}
+              />
+              {event.isFeatured ? (
+                <span className="inline-flex items-center gap-1 rounded-full border border-primary/30 bg-primary/10 px-2.5 py-0.5 text-xs font-medium text-primary">
+                  <Star className="size-3 fill-current" aria-hidden="true" />
+                  Featured Event
+                </span>
+              ) : null}
+            </div>
+
+            <EventActions
+              eventId={event.id}
+              eventName={event.name}
+              isFeatured={event.isFeatured}
             />
-            {event.isFeatured ? (
-              <span className="inline-flex items-center gap-1 rounded-full border border-primary/30 bg-primary/10 px-2.5 py-0.5 text-xs font-medium text-primary">
-                <Star className="size-3 fill-current" aria-hidden="true" />
-                Featured Event
-              </span>
-            ) : null}
           </div>
         </div>
 
