@@ -37,16 +37,6 @@ function VotingTimingLabel({ label }: { label: string | null }) {
   );
 }
 
-function getCardVotingMeta(event: AdminEventSummary, serverNow: Date) {
-  return {
-    votingStatus: event.status,
-    timingLabel: getVotingTimingLabel(
-      { isOpen: event.isOpen, endsAt: event.endsAt },
-      serverNow,
-    ),
-  };
-}
-
 function EventCard({
   event,
   serverNow,
@@ -54,7 +44,10 @@ function EventCard({
   event: AdminEventSummary;
   serverNow: Date;
 }) {
-  const { votingStatus, timingLabel } = getCardVotingMeta(event, serverNow);
+  const timingLabel = getVotingTimingLabel(
+    { isOpen: event.isOpen, endsAt: event.endsAt },
+    serverNow,
+  );
 
   return (
     <article
@@ -66,7 +59,7 @@ function EventCard({
       )}
     >
       <div className="flex items-center justify-between gap-2">
-        <EventStatusBadge status={votingStatus} />
+        <EventStatusBadge status={event.status} />
         <FeaturedEventToggle
           eventId={event.id}
           eventName={event.name}
@@ -119,7 +112,10 @@ function FeaturedSpotlightCard({
   event: AdminEventSummary;
   serverNow: Date;
 }) {
-  const { votingStatus, timingLabel } = getCardVotingMeta(event, serverNow);
+  const timingLabel = getVotingTimingLabel(
+    { isOpen: event.isOpen, endsAt: event.endsAt },
+    serverNow,
+  );
 
   return (
     <article className="grid gap-6 rounded-[22px] border border-primary/30 bg-gradient-to-br from-primary/10 via-card to-card p-6 text-card-foreground shadow-sm sm:p-7 md:grid-cols-[1.3fr_auto] md:items-center">
@@ -129,7 +125,7 @@ function FeaturedSpotlightCard({
             <Star className="size-3 fill-current" aria-hidden="true" />
             Featured Event
           </span>
-          <EventStatusBadge status={votingStatus} />
+          <EventStatusBadge status={event.status} />
         </div>
 
         <h2 className="text-2xl font-semibold tracking-tight">{event.name}</h2>

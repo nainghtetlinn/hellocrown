@@ -82,27 +82,18 @@ function normalizeName(name: string): string {
   return trimmed;
 }
 
-function assertValidDate(value: Date | null, fieldLabel: string): Date | null {
-  if (value === null) return null;
-  if (!(value instanceof Date) || Number.isNaN(value.getTime())) {
-    throw new EventError(
-      "VALIDATION_ERROR",
-      `${fieldLabel} must be a valid date`,
-    );
-  }
-  return value;
-}
-
 function assertValidFutureEndTime(
   value: Date | null | undefined,
   now: Date,
 ): Date | null {
   if (value === null || value === undefined) return null;
-  const parsed = assertValidDate(value, "End time");
-  if (parsed !== null && parsed <= now) {
+  if (!(value instanceof Date) || Number.isNaN(value.getTime())) {
+    throw new EventError("VALIDATION_ERROR", "End time must be a valid date");
+  }
+  if (value <= now) {
     throw new EventError("VALIDATION_ERROR", "End time must be in the future");
   }
-  return parsed;
+  return value;
 }
 
 function assertValidEventId(id: string): void {
@@ -339,7 +330,7 @@ export async function updateEvent(
   deps: EventDeps,
   input: {
     id: string;
-    name?: string;
+    name: string;
   },
 ): Promise<AdminEventSummary> {
   requireAdmin(deps.session);
@@ -348,7 +339,7 @@ export async function updateEvent(
 
   return await deps.db.transaction(async (tx) => {
     const [existing] = await tx
-      .select()
+      .select({ id: events.id })
       .from(events)
       .where(eq(events.id, input.id))
       .for("update")
@@ -358,8 +349,7 @@ export async function updateEvent(
       throw new EventError("NOT_FOUND", "Event not found");
     }
 
-    const nextName =
-      input.name !== undefined ? normalizeName(input.name) : existing.name;
+    const nextName = normalizeName(input.name);
 
     const [updated] = await tx
       .update(events)

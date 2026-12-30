@@ -86,6 +86,13 @@ async function expectAlreadyVotedState(page: Page) {
   await expectNoRemainingVotesOrTallyUi(page);
 }
 
+async function startVotingViaDialog(adminPage: Page) {
+  await adminPage.getByRole("button", { name: /^start voting$/i }).click();
+  const dialog = adminPage.getByRole("dialog");
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("button", { name: /^start voting$/i }).click();
+}
+
 test.describe("HelloCrown smoke E2E", () => {
   test("Voter sees neutral closed state, submits a complete Vote once open with closing countdown, and sees already-voted state without countdown on reload", async ({
     browser,
@@ -461,14 +468,7 @@ test.describe("HelloCrown smoke E2E", () => {
         await expect(adminPage.getByText("Alice Photo").first()).toBeVisible();
 
         // 4. Start voting via Start Voting dialog and verify roster locks
-        await adminPage
-          .getByRole("button", { name: /^start voting$/i })
-          .click();
-        const startDialog = adminPage.getByRole("dialog");
-        await expect(startDialog).toBeVisible();
-        await startDialog
-          .getByRole("button", { name: /^start voting$/i })
-          .click();
+        await startVotingViaDialog(adminPage);
         await expect(
           adminPage.getByText(
             "Voting is currently open. Close voting to edit Candidates and Titles.",
@@ -628,14 +628,7 @@ test.describe("HelloCrown smoke E2E", () => {
           ).toHaveCount(0);
 
           // Reopen voting via Start Voting dialog and confirm the stale Voter tab receives the refresh prompt and updated roster
-          await adminPage
-            .getByRole("button", { name: /^start voting$/i })
-            .click();
-          const reopenDialog = adminPage.getByRole("dialog");
-          await expect(reopenDialog).toBeVisible();
-          await reopenDialog
-            .getByRole("button", { name: /^start voting$/i })
-            .click();
+          await startVotingViaDialog(adminPage);
           await expect(
             adminPage.getByText(
               "Voting is currently open. Close voting to edit Candidates and Titles.",
