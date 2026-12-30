@@ -110,10 +110,12 @@ export function TitlesManager({
   eventId,
   initialTitles,
   isRosterLocked,
+  titleChoiceCounts,
 }: {
   eventId: string;
   initialTitles: TitleSummary[];
   isRosterLocked: boolean;
+  titleChoiceCounts: Record<string, number>;
 }) {
   const router = useRouter();
 
@@ -202,6 +204,8 @@ export function TitlesManager({
           setDeletingTitle(null);
           setIsSortMode(false);
           router.refresh();
+        } else if (result.code === "GENDER_LOCKED") {
+          router.refresh();
         }
         return;
       }
@@ -285,7 +289,9 @@ export function TitlesManager({
           eventId,
           id: editingTitle.id,
           name: trimmed,
-          gender: editingGender,
+          ...((titleChoiceCounts[editingTitle.id] ?? 0) === 0
+            ? { gender: editingGender }
+            : {}),
         }),
       {
         onError: setEditError,
@@ -347,6 +353,8 @@ export function TitlesManager({
   }
 
   const controlsDisabled = isRosterLocked || isBusy;
+  const isEditingGenderLocked =
+    editingTitle !== null && (titleChoiceCounts[editingTitle.id] ?? 0) > 0;
 
   return (
     <section className="flex flex-col gap-6 rounded-2xl border bg-card p-6 text-card-foreground shadow-sm">
@@ -674,9 +682,22 @@ export function TitlesManager({
                 aria-label="Edit title eligibility"
                 value={editingGender}
                 onValueChange={setEditingGender}
-                disabled={controlsDisabled}
+                disabled={controlsDisabled || isEditingGenderLocked}
+                aria-describedby={
+                  isEditingGenderLocked
+                    ? "edit-title-gender-lock-note"
+                    : undefined
+                }
                 className="w-full"
               />
+              {isEditingGenderLocked ? (
+                <p
+                  id="edit-title-gender-lock-note"
+                  className="text-xs text-muted-foreground"
+                >
+                  Gender cannot be changed after votes have been recorded.
+                </p>
+              ) : null}
             </div>
 
             {editError ? (

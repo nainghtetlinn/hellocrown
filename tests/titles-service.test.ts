@@ -483,4 +483,71 @@ describe("titles service", () => {
     const allEvents = await ctx.db.select().from(events);
     expect(allEvents.map((e) => e.id)).toEqual([event.id]);
   });
+
+  it("blocks changing Title gender once at least one Title Choice exists, while allowing name edits and 0-choice gender changes", async () => {
+    const deps = { db: ctx.db, session: adminSession(), now: FIXED_NOW };
+    const seeded = await seedEventFixture(ctx.db, {
+      name: "Title Gender Lock Event",
+      manualState: "open",
+      now: FIXED_NOW,
+      titles: [
+        { name: "King", gender: "male" },
+        { name: "Queen", gender: "female" },
+      ],
+      candidates: [{ name: "Bob", rollNo: "1CS-1", gender: "male" }],
+    });
+    const [king, queen] = seeded.titles;
+
+    await submitVote(
+      { db: ctx.db, now: FIXED_NOW, clientIp: "203.0.113.10" },
+      {
+        eventId: seeded.event.id,
+        choices: [{ titleId: king.id, candidateId: seeded.candidates[0].id }],
+      },
+    );
+    await toggleEventVoting(deps, {
+      id: seeded.event.id,
+      manualState: "closed",
+    });
+
+    // King has 1 Title Choice -> gender change blocked
+    await expect(
+      updateTitle(deps, {
+        eventId: seeded.event.id,
+        id: king.id,
+        gender: "female",
+      }),
+    ).rejects.toMatchObject({
+      name: TitleError.name,
+      code: "GENDER_LOCKED",
+      status: 409,
+    });
+
+    // Omitting gender succeeds
+    const renamedOmitted = await updateTitle(deps, {
+      eventId: seeded.event.id,
+      id: king.id,
+      name: "Emperor",
+    });
+    expect(renamedOmitted.name).toBe("Emperor");
+    expect(renamedOmitted.gender).toBe("male");
+
+    // Passing unchanged gender succeeds
+    const renamedSame = await updateTitle(deps, {
+      eventId: seeded.event.id,
+      id: king.id,
+      name: "Grand King",
+      gender: "male",
+    });
+    expect(renamedSame.name).toBe("Grand King");
+    expect(renamedSame.gender).toBe("male");
+
+    // Queen has 0 Title Choices -> gender change succeeds
+    const queenChanged = await updateTitle(deps, {
+      eventId: seeded.event.id,
+      id: queen.id,
+      gender: "male",
+    });
+    expect(queenChanged.gender).toBe("male");
+  });
 });

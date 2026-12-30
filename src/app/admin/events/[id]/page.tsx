@@ -73,6 +73,19 @@ async function EventDetailContent({
   const serializedCandidates = eventCandidates.map(serializeCandidate);
   const fetchedAtIso = new Date().toISOString();
 
+  const titleChoiceCountsByTitle: Record<string, number> = {};
+  const titleChoiceCountsByCandidate: Record<string, number> = {};
+  for (const title of eventResults.titles) {
+    titleChoiceCountsByTitle[title.titleId] = title.totalTitleChoices;
+    for (const candidate of title.candidates) {
+      if (candidate.voteCount > 0) {
+        titleChoiceCountsByCandidate[candidate.candidateId] =
+          (titleChoiceCountsByCandidate[candidate.candidateId] ?? 0) +
+          candidate.voteCount;
+      }
+    }
+  }
+
   return (
     <div className="flex flex-1 flex-col">
       <AdminHeader email={session.user.email} />
@@ -142,12 +155,14 @@ async function EventDetailContent({
           eventId={event.id}
           initialTitles={eventTitles}
           isRosterLocked={event.isRosterLocked}
+          titleChoiceCounts={titleChoiceCountsByTitle}
         />
 
         <CandidatesManager
           eventId={event.id}
           initialCandidates={serializedCandidates}
           isRosterLocked={event.isRosterLocked}
+          titleChoiceCounts={titleChoiceCountsByCandidate}
         />
       </main>
     </div>

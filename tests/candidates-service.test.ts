@@ -686,4 +686,103 @@ describe("candidates service", () => {
     expect(storage.deleteCalls).toContain(uploadedKey);
     expect(await listCandidates(deps(), { eventId: event.id })).toHaveLength(0);
   });
+
+  it("blocks changing Candidate gender when at least one Title Choice exists in any Title, while allowing other edits and 0-choice gender changes", async () => {
+    const event = await createEvent(deps(), { name: "Gender Lock Event" });
+    const king = await createTitle(deps(), {
+      eventId: event.id,
+      name: "King",
+      gender: "male",
+    });
+    const mrPopular = await createTitle(deps(), {
+      eventId: event.id,
+      name: "Mr. Popular",
+      gender: "male",
+    });
+
+    const charlie = await createCandidate(deps(), {
+      eventId: event.id,
+      name: "Charlie",
+      rollNo: "CS-01",
+      gender: "male",
+      photo: { body: makeJpeg(), contentType: "image/jpeg" },
+    });
+    const bob = await createCandidate(deps(), {
+      eventId: event.id,
+      name: "Bob",
+      rollNo: "CS-02",
+      gender: "male",
+      photo: { body: makePng(), contentType: "image/png" },
+    });
+    const dave = await createCandidate(deps(), {
+      eventId: event.id,
+      name: "Dave",
+      rollNo: "CS-03",
+      gender: "male",
+      photo: { body: makeWebp(), contentType: "image/webp" },
+    });
+
+    await toggleEventVoting(deps(), { id: event.id, manualState: "open" });
+    // Bob receives a Title Choice only in Mr. Popular (the second Title), not King.
+    await submitVote(
+      { db: ctx.db, now: FIXED_NOW, clientIp: "203.0.113.10" },
+      {
+        eventId: event.id,
+        choices: [
+          { titleId: king.id, candidateId: charlie.id },
+          { titleId: mrPopular.id, candidateId: bob.id },
+        ],
+      },
+    );
+    await toggleEventVoting(deps(), { id: event.id, manualState: "closed" });
+
+    // Changing gender on a Candidate with a recorded Title Choice fails with GENDER_LOCKED (409)
+    // and rolls back any replacement photo uploaded during the attempt.
+    const putsBefore = storage.putCalls.length;
+    await expect(
+      updateCandidate(deps(), {
+        eventId: event.id,
+        id: bob.id,
+        gender: "female",
+        photo: { body: makeJpeg(), contentType: "image/jpeg" },
+      }),
+    ).rejects.toMatchObject({
+      name: CandidateError.name,
+      code: "GENDER_LOCKED",
+      status: 409,
+    });
+    expect(storage.putCalls).toHaveLength(putsBefore + 1);
+    const rejectedPhotoKey = storage.putCalls.at(-1)!.key;
+    expect(storage.objects.has(rejectedPhotoKey)).toBe(false);
+    expect(storage.deleteCalls).toContain(rejectedPhotoKey);
+
+    // Omitting gender succeeds even when Title Choices exist
+    const editedOmitted = await updateCandidate(deps(), {
+      eventId: event.id,
+      id: bob.id,
+      name: "Bob Renamed",
+      rollNo: "CS-20",
+    });
+    expect(editedOmitted.name).toBe("Bob Renamed");
+    expect(editedOmitted.rollNo).toBe("CS-20");
+    expect(editedOmitted.gender).toBe("male");
+
+    // Passing the same gender with a new photo also succeeds
+    const editedSameGender = await updateCandidate(deps(), {
+      eventId: event.id,
+      id: bob.id,
+      gender: "male",
+      photo: { body: makeJpeg(), contentType: "image/jpeg" },
+    });
+    expect(editedSameGender.gender).toBe("male");
+    expect(editedSameGender.photoKey).not.toBe(bob.photoKey);
+
+    // Changing gender on a Candidate with 0 Title Choices succeeds
+    const daveUpdated = await updateCandidate(deps(), {
+      eventId: event.id,
+      id: dave.id,
+      gender: "female",
+    });
+    expect(daveUpdated.gender).toBe("female");
+  });
 });

@@ -1,6 +1,12 @@
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import type { Database } from "@/db";
-import { type EventRow, events, type TitleRow, titles } from "@/db/schema";
+import {
+  type EventRow,
+  events,
+  type TitleRow,
+  titleChoices,
+  titles,
+} from "@/db/schema";
 import { requireAdmin, type SessionInfo } from "@/lib/auth/admin-guard";
 import { isRosterLocked } from "@/lib/events/state-machine";
 import { normalizeUuid } from "@/lib/uuid";
@@ -25,11 +31,17 @@ export class TitleError extends Error {
     | "VALIDATION_ERROR"
     | "NOT_FOUND"
     | "DUPLICATE_NAME"
-    | "ROSTER_LOCKED";
+    | "ROSTER_LOCKED"
+    | "GENDER_LOCKED";
   readonly status: 400 | 404 | 409;
 
   constructor(
-    code: "VALIDATION_ERROR" | "NOT_FOUND" | "DUPLICATE_NAME" | "ROSTER_LOCKED",
+    code:
+      | "VALIDATION_ERROR"
+      | "NOT_FOUND"
+      | "DUPLICATE_NAME"
+      | "ROSTER_LOCKED"
+      | "GENDER_LOCKED",
     message: string,
   ) {
     super(message);
@@ -222,6 +234,26 @@ export async function updateTitle(
 
       if (!existing) {
         throw new TitleError("NOT_FOUND", "Title not found");
+      }
+
+      if (nextGender !== undefined && nextGender !== existing.gender) {
+        const [recordedChoice] = await tx
+          .select({ id: titleChoices.id })
+          .from(titleChoices)
+          .where(
+            and(
+              eq(titleChoices.eventId, input.eventId),
+              eq(titleChoices.titleId, existing.id),
+            ),
+          )
+          .limit(1);
+
+        if (recordedChoice) {
+          throw new TitleError(
+            "GENDER_LOCKED",
+            "Gender cannot be changed after votes have been recorded.",
+          );
+        }
       }
 
       attemptedName = nextName ?? existing.name;

@@ -211,10 +211,12 @@ export function CandidatesManager({
   eventId,
   initialCandidates,
   isRosterLocked,
+  titleChoiceCounts,
 }: {
   eventId: string;
   initialCandidates: SerializedCandidate[];
   isRosterLocked: boolean;
+  titleChoiceCounts: Record<string, number>;
 }) {
   const router = useRouter();
   const addFileInputRef = useRef<HTMLInputElement>(null);
@@ -327,6 +329,8 @@ export function CandidatesManager({
           resetEditState();
           setDeletingCandidate(null);
           setDeleteError(null);
+          router.refresh();
+        } else if (result.code === "GENDER_LOCKED") {
           router.refresh();
         }
         return;
@@ -456,7 +460,9 @@ export function CandidatesManager({
     formData.set("id", editingCandidate.id);
     formData.set("name", trimmedName);
     formData.set("rollNo", trimmedRollNo);
-    formData.set("gender", editingGender);
+    if ((titleChoiceCounts[editingCandidate.id] ?? 0) === 0) {
+      formData.set("gender", editingGender);
+    }
     if (editingPhotoFile) {
       const fileError = validateClientPhotoFile(editingPhotoFile);
       if (fileError) {
@@ -488,6 +494,9 @@ export function CandidatesManager({
   }
 
   const controlsDisabled = isRosterLocked || isBusy;
+  const isEditingGenderLocked =
+    editingCandidate !== null &&
+    (titleChoiceCounts[editingCandidate.id] ?? 0) > 0;
   const sharedCarouselProps = {
     controlsDisabled,
     onStartEdit: startEdit,
@@ -788,9 +797,22 @@ export function CandidatesManager({
                     id="edit-candidate-gender"
                     value={editingGender}
                     onValueChange={setEditingGender}
-                    disabled={controlsDisabled}
+                    disabled={controlsDisabled || isEditingGenderLocked}
+                    aria-describedby={
+                      isEditingGenderLocked
+                        ? "edit-candidate-gender-lock-note"
+                        : undefined
+                    }
                     className="w-full"
                   />
+                  {isEditingGenderLocked ? (
+                    <p
+                      id="edit-candidate-gender-lock-note"
+                      className="text-xs text-muted-foreground"
+                    >
+                      Gender cannot be changed after votes have been recorded.
+                    </p>
+                  ) : null}
                 </div>
               </div>
 

@@ -6,6 +6,7 @@ import {
   candidates,
   type EventRow,
   events,
+  titleChoices,
 } from "@/db/schema";
 import { requireAdmin, type SessionInfo } from "@/lib/auth/admin-guard";
 import { isRosterLocked } from "@/lib/events/state-machine";
@@ -44,7 +45,8 @@ export class CandidateError extends Error {
     | "VALIDATION_ERROR"
     | "NOT_FOUND"
     | "DUPLICATE_ROLL_NO"
-    | "ROSTER_LOCKED";
+    | "ROSTER_LOCKED"
+    | "GENDER_LOCKED";
   readonly status: 400 | 404 | 409;
 
   constructor(
@@ -52,7 +54,8 @@ export class CandidateError extends Error {
       | "VALIDATION_ERROR"
       | "NOT_FOUND"
       | "DUPLICATE_ROLL_NO"
-      | "ROSTER_LOCKED",
+      | "ROSTER_LOCKED"
+      | "GENDER_LOCKED",
     message: string,
   ) {
     super(message);
@@ -384,6 +387,26 @@ export async function updateCandidate(
 
       if (!existing) {
         throw new CandidateError("NOT_FOUND", "Candidate not found");
+      }
+
+      if (nextGender !== undefined && nextGender !== existing.gender) {
+        const [recordedChoice] = await tx
+          .select({ id: titleChoices.id })
+          .from(titleChoices)
+          .where(
+            and(
+              eq(titleChoices.eventId, input.eventId),
+              eq(titleChoices.candidateId, existing.id),
+            ),
+          )
+          .limit(1);
+
+        if (recordedChoice) {
+          throw new CandidateError(
+            "GENDER_LOCKED",
+            "Gender cannot be changed after votes have been recorded.",
+          );
+        }
       }
 
       attemptedRollNo = nextRollNo ?? existing.rollNo;
