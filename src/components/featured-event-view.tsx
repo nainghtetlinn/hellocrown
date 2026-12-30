@@ -1,15 +1,10 @@
 import { Crown } from "lucide-react";
 import type { ReactNode } from "react";
-import { CandidatePhoto } from "@/components/candidate-photo";
 import { EventStatusBadge } from "@/components/event-status-badge";
-import { GenderBadge } from "@/components/gender-badge";
 import { AlreadyVotedPanel, VoteForm } from "@/components/vote-form";
 import { VotingCountdown } from "@/components/voting-countdown";
-import { formatEventDateTime } from "@/lib/events/datetime";
-import type {
-  FeaturedEventPublicView,
-  PublicTitle,
-} from "@/lib/events/service";
+import { getVotingTimingLabel } from "@/lib/events/datetime";
+import type { FeaturedEventPublicView } from "@/lib/events/service";
 import type { VotingStatus } from "@/lib/events/state-machine";
 
 export type SerializedFeaturedEvent = Omit<
@@ -53,11 +48,15 @@ function EmptyState() {
   );
 }
 
-function NonVotingState({ event }: { event: SerializedFeaturedEvent }) {
-  const hasEndedAutomatically =
-    event.endsAt !== null &&
-    Date.parse(event.endsAt) <= Date.parse(event.serverNow);
-  const description = hasEndedAutomatically
+function ClosedState({ event }: { event: SerializedFeaturedEvent }) {
+  const endedLabel = getVotingTimingLabel(
+    {
+      isOpen: false,
+      endsAt: event.endsAt ? new Date(event.endsAt) : null,
+    },
+    new Date(event.serverNow),
+  );
+  const description = endedLabel
     ? "Voting is closed and no longer accepting votes."
     : "Voting is currently closed. Check back soon.";
 
@@ -68,82 +67,22 @@ function NonVotingState({ event }: { event: SerializedFeaturedEvent }) {
         {event.name}
       </h1>
       <p className="text-base text-muted-foreground">{description}</p>
-      {hasEndedAutomatically && event.endsAt ? (
+      {endedLabel ? (
         <p className="text-xs text-muted-foreground" suppressHydrationWarning>
-          Ended {formatEventDateTime(event.endsAt)}
+          {endedLabel}
         </p>
       ) : null}
     </CenteredStatusShell>
   );
 }
 
-function TitleSections({ titles }: { titles: PublicTitle[] }) {
-  if (titles.length === 0) {
-    return (
-      <section className="rounded-2xl border border-dashed bg-muted/20 px-6 py-12 text-center">
-        <p className="text-sm text-muted-foreground">
-          No titles with eligible candidates are available for voting right now.
-        </p>
-      </section>
-    );
-  }
-
+function EmptyTitlesState() {
   return (
-    <div className="flex flex-col gap-10">
-      {titles.map((title) => {
-        const headingId = `title-heading-${title.id}`;
-        const candidateCountLabel = `${title.candidates.length} ${
-          title.candidates.length === 1 ? "Candidate" : "Candidates"
-        }`;
-
-        return (
-          <section
-            key={title.id}
-            aria-labelledby={headingId}
-            data-title-id={title.id}
-            className="flex flex-col gap-4"
-          >
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b pb-3">
-              <div className="flex flex-wrap items-center gap-2.5">
-                <h2
-                  id={headingId}
-                  className="text-xl font-semibold tracking-tight"
-                >
-                  {title.name}
-                </h2>
-                <GenderBadge gender={title.gender} />
-              </div>
-              <span className="text-xs font-medium text-muted-foreground">
-                {candidateCountLabel}
-              </span>
-            </div>
-
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 md:grid-cols-4">
-              {title.candidates.map((candidate) => (
-                <article
-                  key={candidate.id}
-                  data-candidate-id={candidate.id}
-                  className="flex flex-col overflow-hidden rounded-2xl border bg-card text-card-foreground shadow-sm"
-                >
-                  <CandidatePhoto
-                    src={candidate.photoUrl}
-                    alt={`${candidate.name} (${candidate.rollNo})`}
-                  />
-                  <div className="flex flex-col gap-0.5 p-3">
-                    <h3 className="truncate text-sm font-semibold leading-snug">
-                      {candidate.name}
-                    </h3>
-                    <p className="truncate text-xs text-muted-foreground">
-                      Roll No: {candidate.rollNo}
-                    </p>
-                  </div>
-                </article>
-              ))}
-            </div>
-          </section>
-        );
-      })}
-    </div>
+    <section className="rounded-2xl border border-dashed bg-muted/20 px-6 py-12 text-center">
+      <p className="text-sm text-muted-foreground">
+        No titles with eligible candidates are available for voting right now.
+      </p>
+    </section>
   );
 }
 
@@ -159,7 +98,7 @@ export function FeaturedEventView({
   }
 
   if (event.status === "closed") {
-    return <NonVotingState event={event} />;
+    return <ClosedState event={event} />;
   }
 
   const showVoteForm = !hasVoted && event.titles.length > 0;
@@ -196,7 +135,7 @@ export function FeaturedEventView({
           titles={event.titles}
         />
       ) : (
-        <TitleSections titles={event.titles} />
+        <EmptyTitlesState />
       )}
     </main>
   );
