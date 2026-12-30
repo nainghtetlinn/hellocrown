@@ -20,12 +20,12 @@ An unauthenticated participant who submits a **Ballot** for an **Event**.
 _Avoid_: User, student, member
 
 **Ballot**:
-A single **Voter** submission for an **Event** containing one **Title Choice** for every **Title** that has at least one eligible **Candidate**.
+A single **Voter** submission for an **Event** containing one **Title Choice** for every **Title** that has at least one eligible **Candidate**. Displayed as **Vote(s)** in event-level totals.
 _Avoid_: Submission, form
 
 **Title Choice**:
 A single selection within a **Ballot** pairing one **Title** with an eligible **Candidate**. A **Voter** may pick the same **Candidate** for multiple eligible **Titles** on the same **Ballot**.
-_Avoid_: Vote, pick
+_Avoid_: Pick
 
 **Admin**:
 The single authorized organizer who manages **Events**, **Candidates**, **Titles**, and voting schedules, and views private vote counts.

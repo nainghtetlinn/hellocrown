@@ -1,9 +1,18 @@
 "use client";
 
-import { Check, Pencil, Star, Trash2, X } from "lucide-react";
+import { cn } from "cn";
+import { Pencil, Star, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { type FormEvent, useEffect, useRef, useState } from "react";
+import { type FormEvent, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import {
   deleteEventAction,
@@ -21,11 +30,11 @@ export function EventActions({
   isFeatured: boolean;
 }) {
   const router = useRouter();
-  const deleteDialogRef = useRef<HTMLDialogElement>(null);
 
   const [isBusy, setIsBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [isEditingName, setIsEditingName] = useState(false);
+  const [isRenameOpen, setIsRenameOpen] = useState(false);
+  const [renameError, setRenameError] = useState<string | null>(null);
   const [draftName, setDraftName] = useState(eventName);
   const [isDeleteOpen, setIsDeleteOpen] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
@@ -33,17 +42,6 @@ export function EventActions({
   useEffect(() => {
     setDraftName(eventName);
   }, [eventName]);
-
-  useEffect(() => {
-    const dialog = deleteDialogRef.current;
-    if (!dialog) return;
-
-    if (isDeleteOpen && !dialog.open) {
-      dialog.showModal();
-    } else if (!isDeleteOpen && dialog.open) {
-      dialog.close();
-    }
-  }, [isDeleteOpen]);
 
   async function handleToggleFeatured() {
     setError(null);
@@ -68,22 +66,22 @@ export function EventActions({
     e.preventDefault();
     const trimmed = draftName.trim();
     if (!trimmed) {
-      setError("Event name is required.");
+      setRenameError("Event name is required.");
       return;
     }
 
-    setError(null);
+    setRenameError(null);
     setIsBusy(true);
     try {
       const result = await renameEventAction({ id: eventId, name: trimmed });
       if (!result.ok) {
-        setError(result.error);
+        setRenameError(result.error);
         return;
       }
-      setIsEditingName(false);
+      setIsRenameOpen(false);
       router.refresh();
     } catch {
-      setError("Network error. Please try again.");
+      setRenameError("Network error. Please try again.");
     } finally {
       setIsBusy(false);
     }
@@ -109,70 +107,65 @@ export function EventActions({
   }
 
   return (
-    <div className="flex flex-col gap-2">
-      <div className="flex flex-wrap items-center gap-2">
-        <Button
+    <div className="flex flex-col gap-2 sm:items-end">
+      <div className="flex flex-wrap items-center gap-2 sm:justify-end">
+        <button
           type="button"
-          variant={isFeatured ? "secondary" : "outline"}
-          size="sm"
+          role="switch"
+          aria-checked={isFeatured}
+          aria-label={
+            isFeatured
+              ? "Featured Event (click to clear)"
+              : "Set as Featured Event"
+          }
           disabled={isBusy}
           onClick={handleToggleFeatured}
+          className={cn(
+            "group inline-flex h-9 cursor-pointer items-center gap-2.5 rounded-full border px-3 text-xs font-semibold transition-all duration-200 focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-60",
+            isFeatured
+              ? "border-amber-500/50 bg-gradient-to-r from-amber-500/15 to-yellow-500/10 text-amber-700 shadow-[0_0_0_1px_rgba(245,158,11,0.35),0_0_16px_-4px_rgba(245,158,11,0.35)] hover:from-amber-500/20 hover:to-yellow-500/15 dark:text-amber-300"
+              : "border-border bg-card text-muted-foreground hover:border-amber-500/40 hover:text-foreground",
+          )}
         >
           <Star
-            className={isFeatured ? "fill-current" : ""}
+            className={cn(
+              "size-4 shrink-0 transition-transform duration-200 group-hover:scale-110",
+              isFeatured && "fill-amber-500 text-amber-500",
+            )}
             aria-hidden="true"
           />
-          {isFeatured ? "Clear featured" : "Set featured"}
-        </Button>
-
-        {!isEditingName ? (
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            disabled={isBusy}
-            onClick={() => {
-              setError(null);
-              setDraftName(eventName);
-              setIsEditingName(true);
-            }}
+          <span>{isFeatured ? "Featured" : "Feature event"}</span>
+          <span
+            aria-hidden="true"
+            className={cn(
+              "relative inline-flex h-[18px] w-8 items-center rounded-full transition-colors",
+              isFeatured ? "bg-amber-500" : "bg-muted-foreground/30",
+            )}
           >
-            <Pencil aria-hidden="true" />
-            Rename
-          </Button>
-        ) : (
-          <form
-            onSubmit={handleRenameSubmit}
-            className="flex flex-wrap items-center gap-2"
-          >
-            <Input
-              aria-label="Edit event name"
-              value={draftName}
-              onChange={(e) => setDraftName(e.target.value)}
-              disabled={isBusy}
-              className="h-8 w-56"
-              autoFocus
+            <span
+              className={cn(
+                "inline-block size-3.5 rounded-full bg-white shadow transition-transform duration-200",
+                isFeatured ? "translate-x-4" : "translate-x-0.5",
+              )}
             />
-            <Button type="submit" size="sm" disabled={isBusy}>
-              <Check aria-hidden="true" />
-              Save
-            </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              disabled={isBusy}
-              onClick={() => {
-                setError(null);
-                setDraftName(eventName);
-                setIsEditingName(false);
-              }}
-            >
-              <X aria-hidden="true" />
-              Cancel
-            </Button>
-          </form>
-        )}
+          </span>
+        </button>
+
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          disabled={isBusy}
+          onClick={() => {
+            setError(null);
+            setRenameError(null);
+            setDraftName(eventName);
+            setIsRenameOpen(true);
+          }}
+        >
+          <Pencil data-icon="inline-start" aria-hidden="true" />
+          Rename
+        </Button>
 
         <Button
           type="button"
@@ -185,7 +178,7 @@ export function EventActions({
             setIsDeleteOpen(true);
           }}
         >
-          <Trash2 aria-hidden="true" />
+          <Trash2 data-icon="inline-start" aria-hidden="true" />
           Delete
         </Button>
       </div>
@@ -196,41 +189,94 @@ export function EventActions({
         </p>
       ) : null}
 
-      <dialog
-        ref={deleteDialogRef}
-        aria-labelledby="delete-event-dialog-title"
-        onCancel={(e) => {
-          if (isBusy) {
-            e.preventDefault();
-            return;
+      <Dialog
+        open={isRenameOpen}
+        onOpenChange={(open) => {
+          if (isBusy) return;
+          setIsRenameOpen(open);
+          if (!open) {
+            setRenameError(null);
+            setDraftName(eventName);
           }
-          setIsDeleteOpen(false);
         }}
-        onClose={() => {
-          if (!isBusy) setIsDeleteOpen(false);
-        }}
-        className="m-auto w-full max-w-md rounded-2xl border bg-card p-6 text-card-foreground shadow-lg backdrop:bg-background/80 backdrop:backdrop-blur-sm"
       >
-        <div className="flex flex-col gap-4">
-          <div>
-            <h3
-              id="delete-event-dialog-title"
-              className="text-lg font-semibold tracking-tight"
-            >
-              Delete &ldquo;{eventName}&rdquo;?
-            </h3>
-            <p className="mt-2 text-sm text-muted-foreground">
-              This permanently deletes this event along with all of its
-              candidates, photos, titles, and ballots. This action cannot be
-              undone.
-            </p>
-            {isFeatured ? (
-              <p className="mt-2 text-sm font-medium text-foreground">
-                This is currently the Featured Event. Deleting it will return
-                the public homepage to its empty state.
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Rename Event</DialogTitle>
+            <DialogDescription>
+              Update the name displayed to voters and in the admin list.
+            </DialogDescription>
+          </DialogHeader>
+
+          <form onSubmit={handleRenameSubmit} className="flex flex-col gap-4">
+            <div className="flex flex-col gap-1.5">
+              <label
+                htmlFor="rename-event-input"
+                className="text-sm font-medium"
+              >
+                Event name
+              </label>
+              <Input
+                id="rename-event-input"
+                aria-label="Edit event name"
+                value={draftName}
+                onChange={(e) => setDraftName(e.target.value)}
+                disabled={isBusy}
+                autoFocus
+              />
+            </div>
+
+            {renameError ? (
+              <p role="alert" className="text-sm text-destructive">
+                {renameError}
               </p>
             ) : null}
-          </div>
+
+            <DialogFooter>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={isBusy}
+                onClick={() => {
+                  setRenameError(null);
+                  setDraftName(eventName);
+                  setIsRenameOpen(false);
+                }}
+              >
+                Cancel
+              </Button>
+              <Button type="submit" disabled={isBusy}>
+                {isBusy ? "Saving…" : "Save name"}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={isDeleteOpen}
+        onOpenChange={(open) => {
+          if (isBusy) return;
+          setIsDeleteOpen(open);
+          if (!open) setDeleteError(null);
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Delete &ldquo;{eventName}&rdquo;?</DialogTitle>
+            <DialogDescription>
+              This permanently deletes this event along with all of its
+              candidates, photos, titles, and votes. This action cannot be
+              undone.
+            </DialogDescription>
+          </DialogHeader>
+
+          {isFeatured ? (
+            <p className="text-sm font-medium text-foreground">
+              This is currently the Featured Event. Deleting it will return the
+              public homepage to its empty state.
+            </p>
+          ) : null}
 
           {deleteError ? (
             <p role="alert" className="text-sm text-destructive">
@@ -238,7 +284,7 @@ export function EventActions({
             </p>
           ) : null}
 
-          <div className="flex justify-end gap-2">
+          <DialogFooter>
             <Button
               type="button"
               variant="outline"
@@ -256,12 +302,12 @@ export function EventActions({
               disabled={isBusy}
               onClick={handleConfirmDelete}
             >
-              <Trash2 aria-hidden="true" />
+              <Trash2 data-icon="inline-start" aria-hidden="true" />
               {isBusy ? "Deleting…" : "Permanently delete"}
             </Button>
-          </div>
-        </div>
-      </dialog>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

@@ -1,6 +1,7 @@
 "use client";
 
-import { CalendarClock, Play, PowerOff, Save, X } from "lucide-react";
+import { cn } from "cn";
+import { CalendarClock, Power, Save, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { type FormEvent, useEffect, useState } from "react";
 import {
@@ -139,10 +140,9 @@ export function ScheduleControl({ event }: { event: SerializedScheduleEvent }) {
   const isBusy = isSavingSchedule || pendingToggle !== null;
   const hasUnsavedChanges =
     startsInput !== syncedStartsLocal || endsInput !== syncedEndsLocal;
-  const isManuallyOpenAndActive =
-    event.manualState === "open" && event.status === "open";
+  const isVotingOpen = event.status === "open";
   const willClearExpiredEnd =
-    event.status !== "open" && event.endsAt !== null && isEndsAtPast;
+    !isVotingOpen && event.endsAt !== null && isEndsAtPast;
 
   async function handleToggle(targetState: ToggleTarget) {
     setError(null);
@@ -243,10 +243,7 @@ export function ScheduleControl({ event }: { event: SerializedScheduleEvent }) {
     <section className="flex flex-col gap-6 rounded-2xl border bg-card p-6 text-card-foreground shadow-sm">
       <div className="flex flex-col gap-1">
         <div className="flex items-center gap-2">
-          <CalendarClock
-            className="size-5 text-muted-foreground"
-            aria-hidden="true"
-          />
+          <CalendarClock className="size-5 text-primary" aria-hidden="true" />
           <h2 className="text-lg font-semibold tracking-tight">
             Schedule &amp; Voting Control
           </h2>
@@ -281,24 +278,50 @@ export function ScheduleControl({ event }: { event: SerializedScheduleEvent }) {
           ) : null}
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <Button
+        <div className="flex items-center gap-3">
+          <div className="hidden text-right sm:block">
+            <p className="text-xs font-semibold">
+              {isVotingOpen ? "Voting is ON" : "Voting is OFF"}
+            </p>
+            <p className="text-xs text-muted-foreground">
+              {pendingToggle !== null
+                ? pendingToggle === "open"
+                  ? "Opening…"
+                  : "Closing…"
+                : `Click to turn ${isVotingOpen ? "OFF" : "ON"}`}
+            </p>
+          </div>
+          <button
             type="button"
-            disabled={isBusy || isManuallyOpenAndActive}
-            onClick={() => handleToggle("open")}
+            role="switch"
+            aria-checked={isVotingOpen}
+            aria-label={isVotingOpen ? "Turn voting OFF" : "Turn voting ON"}
+            disabled={isBusy}
+            onClick={() => handleToggle(isVotingOpen ? "closed" : "open")}
+            className={cn(
+              "inline-flex h-10 shrink-0 cursor-pointer items-center gap-2.5 rounded-full border px-3.5 text-xs font-semibold transition-all focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-60",
+              isVotingOpen
+                ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-700 hover:bg-emerald-500/20 dark:text-emerald-300"
+                : "border-border bg-secondary text-muted-foreground hover:text-foreground",
+            )}
           >
-            <Play aria-hidden="true" />
-            {pendingToggle === "open" ? "Opening…" : "Turn voting ON"}
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            disabled={isBusy || event.manualState === "closed"}
-            onClick={() => handleToggle("closed")}
-          >
-            <PowerOff aria-hidden="true" />
-            {pendingToggle === "closed" ? "Closing…" : "Turn voting OFF"}
-          </Button>
+            <Power className="size-3.5 shrink-0" aria-hidden="true" />
+            <span>{isVotingOpen ? "ON" : "OFF"}</span>
+            <span
+              aria-hidden="true"
+              className={cn(
+                "relative inline-flex h-5 w-9 items-center rounded-full transition-colors",
+                isVotingOpen ? "bg-emerald-500" : "bg-muted-foreground/35",
+              )}
+            >
+              <span
+                className={cn(
+                  "inline-block size-4 rounded-full bg-white shadow transition-transform duration-200",
+                  isVotingOpen ? "translate-x-[18px]" : "translate-x-0.5",
+                )}
+              />
+            </span>
+          </button>
         </div>
       </div>
 

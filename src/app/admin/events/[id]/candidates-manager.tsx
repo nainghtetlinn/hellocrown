@@ -1,11 +1,21 @@
 "use client";
 
-import { Check, ImagePlus, Lock, Pencil, Trash2, X } from "lucide-react";
+import {
+  ChevronLeft,
+  ChevronRight,
+  ImagePlus,
+  Lock,
+  Pencil,
+  Plus,
+  Trash2,
+  Users,
+} from "lucide-react";
 import { useRouter } from "next/navigation";
 import {
   type ChangeEvent,
   type FormEvent,
   useEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
@@ -13,6 +23,20 @@ import { CandidatePhoto } from "@/components/candidate-photo";
 import { GenderBadge } from "@/components/gender-badge";
 import { GenderSelect } from "@/components/gender-select";
 import { Button } from "@/components/ui/button";
+import {
+  Carousel,
+  type CarouselApi,
+  CarouselContent,
+  CarouselItem,
+} from "@/components/ui/carousel";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import {
   CANDIDATE_PHOTO_ACCEPT,
@@ -43,6 +67,146 @@ function validateClientPhotoFile(file: File): string | null {
   }
 }
 
+function CandidateGenderCarousel({
+  label,
+  candidates,
+  controlsDisabled,
+  onStartEdit,
+  onRequestDelete,
+}: {
+  label: string;
+  candidates: SerializedCandidate[];
+  controlsDisabled: boolean;
+  onStartEdit: (candidate: SerializedCandidate) => void;
+  onRequestDelete: (candidate: SerializedCandidate) => void;
+}) {
+  const [api, setApi] = useState<CarouselApi>();
+  const [canPrev, setCanPrev] = useState(false);
+  const [canNext, setCanNext] = useState(false);
+
+  useEffect(() => {
+    if (!api) return;
+    const sync = () => {
+      setCanPrev(api.canScrollPrev());
+      setCanNext(api.canScrollNext());
+    };
+    sync();
+    api.on("reInit", sync);
+    api.on("select", sync);
+    return () => {
+      api.off("reInit", sync);
+      api.off("select", sync);
+    };
+  }, [api]);
+
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <h3 className="text-sm font-semibold">{label}</h3>
+          <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-medium tabular-nums text-muted-foreground">
+            {candidates.length}
+          </span>
+        </div>
+
+        {candidates.length > 1 ? (
+          <div className="flex items-center gap-1.5">
+            <Button
+              type="button"
+              variant="outline"
+              size="icon-sm"
+              className="rounded-full"
+              aria-label={`Previous ${label}`}
+              disabled={!canPrev}
+              onClick={() => api?.scrollPrev()}
+            >
+              <ChevronLeft aria-hidden="true" />
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="icon-sm"
+              className="rounded-full"
+              aria-label={`Next ${label}`}
+              disabled={!canNext}
+              onClick={() => api?.scrollNext()}
+            >
+              <ChevronRight aria-hidden="true" />
+            </Button>
+          </div>
+        ) : null}
+      </div>
+
+      {candidates.length === 0 ? (
+        <div className="rounded-xl border border-dashed bg-muted/20 p-6 text-center text-sm text-muted-foreground">
+          No {label.toLowerCase()} added yet.
+        </div>
+      ) : (
+        <Carousel
+          setApi={setApi}
+          opts={{ align: "start", containScroll: "trimSnaps" }}
+          className="w-full"
+        >
+          <CarouselContent>
+            {candidates.map((candidate) => (
+              <CarouselItem
+                key={candidate.id}
+                className="basis-full sm:basis-1/2 lg:basis-1/3"
+              >
+                <article className="flex h-full flex-col overflow-hidden rounded-xl border bg-background">
+                  <div className="relative overflow-hidden border-b bg-muted">
+                    <CandidatePhoto
+                      src={candidate.photoUrl}
+                      alt={`${candidate.name} (${candidate.rollNo})`}
+                    />
+                  </div>
+
+                  <div className="flex flex-1 flex-col gap-3 p-4">
+                    <div className="flex flex-col gap-1">
+                      <div className="flex items-start justify-between gap-2">
+                        <h4 className="truncate font-medium">
+                          {candidate.name}
+                        </h4>
+                        <GenderBadge gender={candidate.gender} />
+                      </div>
+                      <p className="text-sm text-muted-foreground">
+                        Roll No: {candidate.rollNo}
+                      </p>
+                    </div>
+
+                    <div className="mt-auto flex flex-wrap items-center gap-2 pt-1">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        disabled={controlsDisabled}
+                        onClick={() => onStartEdit(candidate)}
+                      >
+                        <Pencil data-icon="inline-start" aria-hidden="true" />
+                        Edit
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="destructive"
+                        size="sm"
+                        disabled={controlsDisabled}
+                        onClick={() => onRequestDelete(candidate)}
+                      >
+                        <Trash2 data-icon="inline-start" aria-hidden="true" />
+                        Delete
+                      </Button>
+                    </div>
+                  </div>
+                </article>
+              </CarouselItem>
+            ))}
+          </CarouselContent>
+        </Carousel>
+      )}
+    </div>
+  );
+}
+
 export function CandidatesManager({
   eventId,
   initialCandidates,
@@ -54,7 +218,9 @@ export function CandidatesManager({
 }) {
   const router = useRouter();
   const addFileInputRef = useRef<HTMLInputElement>(null);
+  const editFileInputRef = useRef<HTMLInputElement>(null);
 
+  const [isAddOpen, setIsAddOpen] = useState(false);
   const [newName, setNewName] = useState("");
   const [newRollNo, setNewRollNo] = useState("");
   const [newGender, setNewGender] = useState<Gender>("male");
@@ -67,7 +233,8 @@ export function CandidatesManager({
   const [editError, setEditError] = useState<string | null>(null);
   const [isBusy, setIsBusy] = useState(false);
 
-  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editingCandidate, setEditingCandidate] =
+    useState<SerializedCandidate | null>(null);
   const [editingName, setEditingName] = useState("");
   const [editingRollNo, setEditingRollNo] = useState("");
   const [editingGender, setEditingGender] = useState<Gender>("male");
@@ -75,9 +242,20 @@ export function CandidatesManager({
   const [editingPhotoPreview, setEditingPhotoPreview] = useState<string | null>(
     null,
   );
-  const editFileInputRef = useRef<HTMLInputElement>(null);
 
-  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [deletingCandidate, setDeletingCandidate] =
+    useState<SerializedCandidate | null>(null);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+
+  const maleCandidates = useMemo(
+    () => initialCandidates.filter((candidate) => candidate.gender === "male"),
+    [initialCandidates],
+  );
+  const femaleCandidates = useMemo(
+    () =>
+      initialCandidates.filter((candidate) => candidate.gender === "female"),
+    [initialCandidates],
+  );
 
   useEffect(() => {
     return () => {
@@ -91,6 +269,15 @@ export function CandidatesManager({
     };
   }, [editingPhotoPreview]);
 
+  useEffect(() => {
+    if (isRosterLocked) {
+      setIsAddOpen(false);
+      setEditingCandidate(null);
+      setDeletingCandidate(null);
+      setDeleteError(null);
+    }
+  }, [isRosterLocked]);
+
   function resetAddPhoto() {
     setNewPhotoFile(null);
     setNewPhotoPreview(null);
@@ -99,8 +286,16 @@ export function CandidatesManager({
     }
   }
 
+  function resetAddDialog() {
+    setNewName("");
+    setNewRollNo("");
+    setNewGender("male");
+    setAddError(null);
+    resetAddPhoto();
+  }
+
   function resetEditState() {
-    setEditingId(null);
+    setEditingCandidate(null);
     setEditingName("");
     setEditingRollNo("");
     setEditingPhotoFile(null);
@@ -128,8 +323,10 @@ export function CandidatesManager({
       if (!result.ok) {
         reportError(result.error);
         if (result.code === "ROSTER_LOCKED") {
+          setIsAddOpen(false);
           resetEditState();
-          setConfirmDeleteId(null);
+          setDeletingCandidate(null);
+          setDeleteError(null);
           router.refresh();
         }
         return;
@@ -218,10 +415,8 @@ export function CandidatesManager({
     await runMutation(() => createCandidateAction(formData), {
       onError: setAddError,
       onSuccess: () => {
-        setNewName("");
-        setNewRollNo("");
-        setNewGender("male");
-        resetAddPhoto();
+        resetAddDialog();
+        setIsAddOpen(false);
       },
     });
     setIsAdding(false);
@@ -231,8 +426,9 @@ export function CandidatesManager({
     if (isRosterLocked) return;
     setListError(null);
     setEditError(null);
-    setConfirmDeleteId(null);
-    setEditingId(candidate.id);
+    setDeletingCandidate(null);
+    setDeleteError(null);
+    setEditingCandidate(candidate);
     setEditingName(candidate.name);
     setEditingRollNo(candidate.rollNo);
     setEditingGender(candidate.gender);
@@ -240,12 +436,9 @@ export function CandidatesManager({
     setEditingPhotoPreview(null);
   }
 
-  async function handleEditSubmit(
-    e: FormEvent<HTMLFormElement>,
-    candidate: SerializedCandidate,
-  ) {
+  async function handleEditSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (isRosterLocked) return;
+    if (isRosterLocked || !editingCandidate) return;
 
     const trimmedName = editingName.trim();
     const trimmedRollNo = editingRollNo.trim();
@@ -260,7 +453,7 @@ export function CandidatesManager({
 
     const formData = new FormData();
     formData.set("eventId", eventId);
-    formData.set("id", candidate.id);
+    formData.set("id", editingCandidate.id);
     formData.set("name", trimmedName);
     formData.set("rollNo", trimmedRollNo);
     formData.set("gender", editingGender);
@@ -279,31 +472,64 @@ export function CandidatesManager({
     });
   }
 
-  async function handleDelete(candidateId: string) {
-    if (isRosterLocked) return;
+  async function handleConfirmDelete() {
+    if (isRosterLocked || !deletingCandidate) return;
+    setDeleteError(null);
     await runMutation(
-      () => deleteCandidateAction({ eventId, id: candidateId }),
+      () => deleteCandidateAction({ eventId, id: deletingCandidate.id }),
       {
-        onSuccess: () => setConfirmDeleteId(null),
+        onError: setDeleteError,
+        onSuccess: () => {
+          setDeletingCandidate(null);
+          setDeleteError(null);
+        },
       },
     );
   }
 
   const controlsDisabled = isRosterLocked || isBusy;
+  const sharedCarouselProps = {
+    controlsDisabled,
+    onStartEdit: startEdit,
+    onRequestDelete: (candidate: SerializedCandidate) => {
+      setDeleteError(null);
+      setDeletingCandidate(candidate);
+    },
+  };
 
   return (
     <section className="flex flex-col gap-6 rounded-2xl border bg-card p-6 text-card-foreground shadow-sm">
-      <div className="flex flex-col gap-1">
-        <div className="flex items-center gap-2">
-          <h2 className="text-lg font-semibold tracking-tight">Candidates</h2>
-          <span className="text-sm text-muted-foreground">
-            ({initialCandidates.length})
-          </span>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+        <div className="flex flex-col gap-1">
+          <div className="flex items-center gap-2">
+            <Users className="size-5 text-primary" aria-hidden="true" />
+            <h2 className="text-lg font-semibold tracking-tight">Candidates</h2>
+            <span className="text-sm text-muted-foreground">
+              ({initialCandidates.length})
+            </span>
+          </div>
+          <p className="text-sm text-muted-foreground">
+            Browse Male and Female candidates separately using the carousels.
+            Each Candidate needs a unique roll number and a JPEG, PNG, or WebP
+            photo (max 5 MB).
+          </p>
         </div>
-        <p className="text-sm text-muted-foreground">
-          Add each Candidate with a unique roll number, Male/Female gender, and
-          a JPEG, PNG, or WebP photo (max 5 MB).
-        </p>
+
+        {!isRosterLocked ? (
+          <Button
+            type="button"
+            size="sm"
+            className="w-fit shrink-0"
+            disabled={controlsDisabled}
+            onClick={() => {
+              resetAddDialog();
+              setIsAddOpen(true);
+            }}
+          >
+            <Plus data-icon="inline-start" aria-hidden="true" />
+            Add Candidate
+          </Button>
+        ) : null}
       </div>
 
       {isRosterLocked ? (
@@ -321,105 +547,6 @@ export function CandidatesManager({
         </output>
       ) : null}
 
-      <form
-        onSubmit={handleAdd}
-        className="flex flex-col gap-4 rounded-xl border bg-muted/30 p-4"
-      >
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[1.2fr_0.9fr_9rem_1.2fr]">
-          <div className="flex flex-col gap-1.5">
-            <label htmlFor="new-candidate-name" className="text-sm font-medium">
-              Name
-            </label>
-            <Input
-              id="new-candidate-name"
-              name="candidateName"
-              placeholder="e.g., Aye Chan"
-              value={newName}
-              onChange={(e) => setNewName(e.target.value)}
-              disabled={controlsDisabled}
-            />
-          </div>
-
-          <div className="flex flex-col gap-1.5">
-            <label
-              htmlFor="new-candidate-roll-no"
-              className="text-sm font-medium"
-            >
-              Roll No
-            </label>
-            <Input
-              id="new-candidate-roll-no"
-              name="candidateRollNo"
-              placeholder="e.g., 1CS-01"
-              value={newRollNo}
-              onChange={(e) => setNewRollNo(e.target.value)}
-              disabled={controlsDisabled}
-            />
-          </div>
-
-          <div className="flex flex-col gap-1.5">
-            <label
-              htmlFor="new-candidate-gender"
-              className="text-sm font-medium"
-            >
-              Gender
-            </label>
-            <GenderSelect
-              id="new-candidate-gender"
-              name="candidateGender"
-              value={newGender}
-              onValueChange={setNewGender}
-              disabled={controlsDisabled}
-            />
-          </div>
-
-          <div className="flex flex-col gap-1.5">
-            <label
-              htmlFor="new-candidate-photo"
-              className="text-sm font-medium"
-            >
-              Photo
-            </label>
-            <input
-              ref={addFileInputRef}
-              id="new-candidate-photo"
-              name="candidatePhoto"
-              type="file"
-              accept={CANDIDATE_PHOTO_ACCEPT}
-              onChange={handleNewPhotoChange}
-              disabled={controlsDisabled}
-              className="h-9 w-full rounded-md border border-input bg-transparent px-2.5 py-1.5 text-sm file:mr-2.5 file:rounded file:border-0 file:bg-muted file:px-2 file:py-0.5 file:text-xs file:font-medium focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50"
-            />
-          </div>
-        </div>
-
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            {newPhotoPreview ? (
-              <img
-                src={newPhotoPreview}
-                alt="Selected candidate preview"
-                className="size-12 rounded-lg border object-cover"
-              />
-            ) : null}
-            <p className="text-xs text-muted-foreground">
-              JPEG, PNG, or WebP up to 5 MB.
-            </p>
-          </div>
-
-          <Button type="submit" disabled={controlsDisabled}>
-            <ImagePlus aria-hidden="true" />
-            {isAdding ? "Uploading…" : "Add Candidate"}
-          </Button>
-        </div>
-
-        {addError ? (
-          <p role="alert" className="text-sm text-destructive">
-            {addError}
-          </p>
-        ) : null}
-      </form>
-
       {listError ? (
         <p role="alert" className="text-sm text-destructive">
           {listError}
@@ -430,193 +557,318 @@ export function CandidatesManager({
         <div className="rounded-xl border border-dashed p-8 text-center text-sm text-muted-foreground">
           No candidates added to this event yet.
           {!isRosterLocked
-            ? " Add a candidate with their photo above to get started."
+            ? " Click Add Candidate above to add their details and photo."
             : null}
         </div>
       ) : (
-        <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {initialCandidates.map((candidate) => {
-            const isEditing = editingId === candidate.id;
-            const isConfirmingDelete = confirmDeleteId === candidate.id;
+        <div className="flex flex-col gap-6">
+          <CandidateGenderCarousel
+            label="Male Candidates"
+            candidates={maleCandidates}
+            {...sharedCarouselProps}
+          />
+          <div className="border-t" />
+          <CandidateGenderCarousel
+            label="Female Candidates"
+            candidates={femaleCandidates}
+            {...sharedCarouselProps}
+          />
+        </div>
+      )}
 
-            return (
-              <li
-                key={candidate.id}
-                className="flex flex-col overflow-hidden rounded-xl border bg-background"
+      <Dialog
+        open={isAddOpen}
+        onOpenChange={(open) => {
+          if (isBusy) return;
+          setIsAddOpen(open);
+          if (!open) resetAddDialog();
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Add Candidate</DialogTitle>
+            <DialogDescription>
+              Enter the candidate&rsquo;s details and upload a JPEG, PNG, or
+              WebP photo (max 5 MB).
+            </DialogDescription>
+          </DialogHeader>
+
+          <form onSubmit={handleAdd} className="flex flex-col gap-4">
+            <div className="flex flex-col gap-1.5">
+              <label
+                htmlFor="new-candidate-name"
+                className="text-sm font-medium"
               >
-                <div className="relative overflow-hidden border-b bg-muted">
+                Name
+              </label>
+              <Input
+                id="new-candidate-name"
+                name="candidateName"
+                placeholder="e.g., Aye Chan"
+                value={newName}
+                onChange={(e) => setNewName(e.target.value)}
+                disabled={controlsDisabled}
+                autoFocus
+              />
+            </div>
+
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="flex flex-col gap-1.5">
+                <label
+                  htmlFor="new-candidate-roll-no"
+                  className="text-sm font-medium"
+                >
+                  Roll No
+                </label>
+                <Input
+                  id="new-candidate-roll-no"
+                  name="candidateRollNo"
+                  placeholder="e.g., 1CS-01"
+                  value={newRollNo}
+                  onChange={(e) => setNewRollNo(e.target.value)}
+                  disabled={controlsDisabled}
+                />
+              </div>
+
+              <div className="flex flex-col gap-1.5">
+                <label
+                  htmlFor="new-candidate-gender"
+                  className="text-sm font-medium"
+                >
+                  Gender
+                </label>
+                <GenderSelect
+                  id="new-candidate-gender"
+                  name="candidateGender"
+                  value={newGender}
+                  onValueChange={setNewGender}
+                  disabled={controlsDisabled}
+                  className="w-full"
+                />
+              </div>
+            </div>
+
+            <div className="flex flex-col gap-1.5">
+              <label
+                htmlFor="new-candidate-photo"
+                className="text-sm font-medium"
+              >
+                Photo
+              </label>
+              <input
+                ref={addFileInputRef}
+                id="new-candidate-photo"
+                name="candidatePhoto"
+                type="file"
+                accept={CANDIDATE_PHOTO_ACCEPT}
+                onChange={handleNewPhotoChange}
+                disabled={controlsDisabled}
+                className="h-9 w-full rounded-md border border-input bg-transparent px-2.5 py-1.5 text-sm file:mr-2.5 file:rounded file:border-0 file:bg-muted file:px-2 file:py-0.5 file:text-xs file:font-medium focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50"
+              />
+              {newPhotoPreview ? (
+                <img
+                  src={newPhotoPreview}
+                  alt="Selected candidate preview"
+                  className="mt-1 size-20 rounded-xl border object-cover"
+                />
+              ) : null}
+            </div>
+
+            {addError ? (
+              <p role="alert" className="text-sm text-destructive">
+                {addError}
+              </p>
+            ) : null}
+
+            <DialogFooter>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={isBusy}
+                onClick={() => {
+                  resetAddDialog();
+                  setIsAddOpen(false);
+                }}
+              >
+                Cancel
+              </Button>
+              <Button type="submit" disabled={controlsDisabled}>
+                <ImagePlus data-icon="inline-start" aria-hidden="true" />
+                {isAdding ? "Uploading…" : "Add Candidate"}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={editingCandidate !== null}
+        onOpenChange={(open) => {
+          if (isBusy) return;
+          if (!open) resetEditState();
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Edit Candidate</DialogTitle>
+            <DialogDescription>
+              Update the candidate&rsquo;s details or replace their photo.
+            </DialogDescription>
+          </DialogHeader>
+
+          {editingCandidate ? (
+            <form onSubmit={handleEditSubmit} className="flex flex-col gap-4">
+              <div className="flex items-center gap-3">
+                <div className="size-16 shrink-0 overflow-hidden rounded-xl border bg-muted">
                   <CandidatePhoto
-                    src={
-                      isEditing && editingPhotoPreview
-                        ? editingPhotoPreview
-                        : candidate.photoUrl
-                    }
-                    alt={`${candidate.name} (${candidate.rollNo})`}
+                    src={editingPhotoPreview ?? editingCandidate.photoUrl}
+                    alt={editingName || editingCandidate.name}
+                    className="aspect-square size-full"
+                  />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <label
+                    htmlFor="edit-candidate-photo"
+                    className="text-xs font-medium"
+                  >
+                    Replace photo (optional)
+                  </label>
+                  <input
+                    ref={editFileInputRef}
+                    id="edit-candidate-photo"
+                    type="file"
+                    accept={CANDIDATE_PHOTO_ACCEPT}
+                    onChange={handleEditPhotoChange}
+                    disabled={controlsDisabled}
+                    className="mt-1 h-9 w-full rounded-md border border-input bg-transparent px-2.5 py-1.5 text-xs file:mr-2 file:rounded file:border-0 file:bg-muted file:px-2 file:py-0.5 file:text-xs file:font-medium focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50"
+                  />
+                </div>
+              </div>
+
+              <div className="flex flex-col gap-1.5">
+                <label
+                  htmlFor="edit-candidate-name"
+                  className="text-sm font-medium"
+                >
+                  Name
+                </label>
+                <Input
+                  id="edit-candidate-name"
+                  value={editingName}
+                  onChange={(e) => setEditingName(e.target.value)}
+                  disabled={controlsDisabled}
+                  autoFocus
+                />
+              </div>
+
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div className="flex flex-col gap-1.5">
+                  <label
+                    htmlFor="edit-candidate-roll"
+                    className="text-sm font-medium"
+                  >
+                    Roll No
+                  </label>
+                  <Input
+                    id="edit-candidate-roll"
+                    value={editingRollNo}
+                    onChange={(e) => setEditingRollNo(e.target.value)}
+                    disabled={controlsDisabled}
                   />
                 </div>
 
-                {isEditing ? (
-                  <form
-                    onSubmit={(e) => handleEditSubmit(e, candidate)}
-                    className="flex flex-1 flex-col gap-3 p-4"
+                <div className="flex flex-col gap-1.5">
+                  <label
+                    htmlFor="edit-candidate-gender"
+                    className="text-sm font-medium"
                   >
-                    <div className="flex flex-col gap-1">
-                      <label
-                        htmlFor={`edit-candidate-name-${candidate.id}`}
-                        className="text-xs font-medium"
-                      >
-                        Name
-                      </label>
-                      <Input
-                        id={`edit-candidate-name-${candidate.id}`}
-                        value={editingName}
-                        onChange={(e) => setEditingName(e.target.value)}
-                        disabled={controlsDisabled}
-                      />
-                    </div>
+                    Gender
+                  </label>
+                  <GenderSelect
+                    id="edit-candidate-gender"
+                    value={editingGender}
+                    onValueChange={setEditingGender}
+                    disabled={controlsDisabled}
+                    className="w-full"
+                  />
+                </div>
+              </div>
 
-                    <div className="flex flex-col gap-1">
-                      <label
-                        htmlFor={`edit-candidate-roll-${candidate.id}`}
-                        className="text-xs font-medium"
-                      >
-                        Roll No
-                      </label>
-                      <Input
-                        id={`edit-candidate-roll-${candidate.id}`}
-                        value={editingRollNo}
-                        onChange={(e) => setEditingRollNo(e.target.value)}
-                        disabled={controlsDisabled}
-                      />
-                    </div>
+              {editError ? (
+                <p role="alert" className="text-sm text-destructive">
+                  {editError}
+                </p>
+              ) : null}
 
-                    <div className="flex flex-col gap-1">
-                      <label
-                        htmlFor={`edit-candidate-gender-${candidate.id}`}
-                        className="text-xs font-medium"
-                      >
-                        Gender
-                      </label>
-                      <GenderSelect
-                        id={`edit-candidate-gender-${candidate.id}`}
-                        value={editingGender}
-                        onValueChange={setEditingGender}
-                        disabled={controlsDisabled}
-                        className="w-full"
-                      />
-                    </div>
+              <DialogFooter>
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={isBusy}
+                  onClick={resetEditState}
+                >
+                  Cancel
+                </Button>
+                <Button type="submit" disabled={controlsDisabled}>
+                  {isBusy ? "Saving…" : "Save changes"}
+                </Button>
+              </DialogFooter>
+            </form>
+          ) : null}
+        </DialogContent>
+      </Dialog>
 
-                    <div className="flex flex-col gap-1">
-                      <label
-                        htmlFor={`edit-candidate-photo-${candidate.id}`}
-                        className="text-xs font-medium"
-                      >
-                        Replace photo (optional)
-                      </label>
-                      <input
-                        ref={editFileInputRef}
-                        id={`edit-candidate-photo-${candidate.id}`}
-                        type="file"
-                        accept={CANDIDATE_PHOTO_ACCEPT}
-                        onChange={handleEditPhotoChange}
-                        disabled={controlsDisabled}
-                        className="h-9 w-full rounded-md border border-input bg-transparent px-2.5 py-1.5 text-xs file:mr-2 file:rounded file:border-0 file:bg-muted file:px-2 file:py-0.5 file:text-xs file:font-medium focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50"
-                      />
-                    </div>
+      <Dialog
+        open={deletingCandidate !== null}
+        onOpenChange={(open) => {
+          if (isBusy) return;
+          if (!open) {
+            setDeletingCandidate(null);
+            setDeleteError(null);
+          }
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>
+              Delete &ldquo;{deletingCandidate?.name}&rdquo;?
+            </DialogTitle>
+            <DialogDescription>
+              This removes this Candidate and their photo from the event. You
+              can only delete Candidates before voting opens.
+            </DialogDescription>
+          </DialogHeader>
 
-                    {editError ? (
-                      <p role="alert" className="text-xs text-destructive">
-                        {editError}
-                      </p>
-                    ) : null}
+          {deleteError ? (
+            <p role="alert" className="text-sm text-destructive">
+              {deleteError}
+            </p>
+          ) : null}
 
-                    <div className="mt-auto flex flex-wrap gap-2 pt-1">
-                      <Button
-                        type="submit"
-                        size="sm"
-                        disabled={controlsDisabled}
-                      >
-                        <Check aria-hidden="true" />
-                        Save
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        disabled={isBusy}
-                        onClick={resetEditState}
-                      >
-                        <X aria-hidden="true" />
-                        Cancel
-                      </Button>
-                    </div>
-                  </form>
-                ) : (
-                  <div className="flex flex-1 flex-col gap-3 p-4">
-                    <div className="flex flex-col gap-1">
-                      <div className="flex items-start justify-between gap-2">
-                        <h3 className="truncate font-medium">
-                          {candidate.name}
-                        </h3>
-                        <GenderBadge gender={candidate.gender} />
-                      </div>
-                      <p className="text-sm text-muted-foreground">
-                        Roll No: {candidate.rollNo}
-                      </p>
-                    </div>
-
-                    <div className="mt-auto flex flex-wrap items-center gap-2 pt-1">
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        disabled={controlsDisabled}
-                        onClick={() => startEdit(candidate)}
-                      >
-                        <Pencil aria-hidden="true" />
-                        Edit
-                      </Button>
-                      {isConfirmingDelete ? (
-                        <>
-                          <Button
-                            type="button"
-                            variant="destructive"
-                            size="sm"
-                            disabled={controlsDisabled}
-                            onClick={() => handleDelete(candidate.id)}
-                          >
-                            Confirm delete
-                          </Button>
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="sm"
-                            disabled={isBusy}
-                            onClick={() => setConfirmDeleteId(null)}
-                          >
-                            Cancel
-                          </Button>
-                        </>
-                      ) : (
-                        <Button
-                          type="button"
-                          variant="destructive"
-                          size="sm"
-                          disabled={controlsDisabled}
-                          onClick={() => setConfirmDeleteId(candidate.id)}
-                        >
-                          <Trash2 aria-hidden="true" />
-                          Delete
-                        </Button>
-                      )}
-                    </div>
-                  </div>
-                )}
-              </li>
-            );
-          })}
-        </ul>
-      )}
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={isBusy}
+              onClick={() => {
+                setDeletingCandidate(null);
+                setDeleteError(null);
+              }}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              disabled={controlsDisabled}
+              onClick={handleConfirmDelete}
+            >
+              <Trash2 data-icon="inline-start" aria-hidden="true" />
+              {isBusy ? "Deleting…" : "Delete"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </section>
   );
 }

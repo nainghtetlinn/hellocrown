@@ -281,38 +281,52 @@ test.describe("HelloCrown smoke E2E", () => {
         setCreatedEventId(match?.[1] ?? null);
 
         // Temporarily mark as Featured so a Voter can submit a live Ballot
-        await adminPage.getByRole("button", { name: /set featured/i }).click();
-        await expect(adminPage.getByText("Featured Event")).toBeVisible();
+        await adminPage
+          .getByRole("switch", { name: /set as featured event/i })
+          .click();
+        await expect(
+          adminPage.getByRole("switch", { name: /featured event/i }),
+        ).toHaveAttribute("aria-checked", "true");
 
         // 3. Upload Candidate photos (one Male, one Female)
-        await adminPage.locator("#new-candidate-name").fill("Bob Photo");
-        await adminPage
+        await adminPage.getByRole("button", { name: /add candidate/i }).click();
+        const addBobDialog = adminPage.getByRole("dialog");
+        await addBobDialog.locator("#new-candidate-name").fill("Bob Photo");
+        await addBobDialog
           .locator("#new-candidate-roll-no")
           .fill(`E2E-M-${suffix}`);
-        await adminPage.locator("#new-candidate-photo").setInputFiles({
+        await addBobDialog.locator("#new-candidate-photo").setInputFiles({
           name: "bob.png",
           mimeType: "image/png",
           buffer: TINY_PNG,
         });
-        await adminPage.getByRole("button", { name: /add candidate/i }).click();
+        await addBobDialog
+          .getByRole("button", { name: /add candidate/i })
+          .click();
         await expect(adminPage.getByText("Bob Photo").first()).toBeVisible();
 
-        await adminPage.locator("#new-candidate-name").fill("Alice Photo");
-        await adminPage
+        await adminPage.getByRole("button", { name: /add candidate/i }).click();
+        const addAliceDialog = adminPage.getByRole("dialog");
+        await addAliceDialog.locator("#new-candidate-name").fill("Alice Photo");
+        await addAliceDialog
           .locator("#new-candidate-roll-no")
           .fill(`E2E-F-${suffix}`);
-        await adminPage.locator("#new-candidate-gender").selectOption("female");
-        await adminPage.locator("#new-candidate-photo").setInputFiles({
+        await addAliceDialog
+          .locator("#new-candidate-gender")
+          .selectOption("female");
+        await addAliceDialog.locator("#new-candidate-photo").setInputFiles({
           name: "alice.png",
           mimeType: "image/png",
           buffer: TINY_PNG,
         });
-        await adminPage.getByRole("button", { name: /add candidate/i }).click();
+        await addAliceDialog
+          .getByRole("button", { name: /add candidate/i })
+          .click();
         await expect(adminPage.getByText("Alice Photo").first()).toBeVisible();
 
         // 4. Toggle voting ON and verify roster locks
         await adminPage
-          .getByRole("button", { name: /turn voting on/i })
+          .getByRole("switch", { name: /turn voting on/i })
           .click();
         await expect(
           adminPage.getByText("Candidates and Titles are permanently locked"),

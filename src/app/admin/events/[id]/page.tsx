@@ -1,4 +1,4 @@
-import { ArrowLeft, Lock, ShieldAlert, Star } from "lucide-react";
+import { ArrowLeft, Lock, ShieldAlert } from "lucide-react";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
@@ -87,9 +87,9 @@ async function EventDetailContent({
             Back to Events
           </Link>
 
-          <div className="flex flex-col gap-3">
-            <div className="flex flex-wrap items-center gap-2.5">
-              <h1 className="text-2xl font-semibold tracking-tight">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex min-w-0 flex-wrap items-center gap-2.5">
+              <h1 className="truncate text-2xl font-semibold tracking-tight">
                 {event.name}
               </h1>
               <EventStatusBadge status={event.status} />
@@ -97,12 +97,6 @@ async function EventDetailContent({
                 manualState={event.manualState}
                 status={event.status}
               />
-              {event.isFeatured ? (
-                <span className="inline-flex items-center gap-1 rounded-full border border-primary/30 bg-primary/10 px-2.5 py-0.5 text-xs font-medium text-primary">
-                  <Star className="size-3 fill-current" aria-hidden="true" />
-                  Featured Event
-                </span>
-              ) : null}
             </div>
 
             <EventActions
