@@ -68,11 +68,19 @@ export function VoteForm({
     return <AlreadyVotedPanel eventName={eventName} />;
   }
 
+  const validSelections: Record<string, string> = {};
+  for (const title of titles) {
+    const selectedId = selections[title.id];
+    if (
+      selectedId &&
+      title.candidates.some((candidate) => candidate.id === selectedId)
+    ) {
+      validSelections[title.id] = selectedId;
+    }
+  }
+
   const totalTitles = titles.length;
-  const selectedCount = titles.reduce(
-    (count, title) => count + (selections[title.id] ? 1 : 0),
-    0,
-  );
+  const selectedCount = Object.keys(validSelections).length;
   const isComplete = totalTitles > 0 && selectedCount === totalTitles;
   const progressPercent =
     totalTitles > 0 ? Math.round((selectedCount / totalTitles) * 100) : 0;
@@ -91,7 +99,7 @@ export function VoteForm({
     setError(null);
     const choices = titles.map((title) => ({
       titleId: title.id,
-      candidateId: selections[title.id],
+      candidateId: validSelections[title.id],
     }));
 
     startTransition(async () => {
@@ -119,7 +127,7 @@ export function VoteForm({
       <div className="flex flex-col gap-10">
         {titles.map((title) => {
           const headingId = `title-heading-${title.id}`;
-          const selectedCandidateId = selections[title.id];
+          const selectedCandidateId = validSelections[title.id];
           const selectedCandidate = title.candidates.find(
             (candidate) => candidate.id === selectedCandidateId,
           );

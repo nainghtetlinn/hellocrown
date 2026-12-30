@@ -615,7 +615,7 @@ describe("submitVote", () => {
     ).toBe(MAX_VOTES_PER_IP + 1);
   });
 
-  it("rejects stale Voter submissions with INCOMPLETE_VOTE or INVALID_CHOICE after a close -> edit -> reopen cycle", async () => {
+  it("rejects stale Votes with INCOMPLETE_VOTE or INVALID_CHOICE after a close -> edit -> reopen cycle", async () => {
     const seeded = await seedEventFixture(ctx.db, {
       name: "Stale Roster Event",
       manualState: "open",

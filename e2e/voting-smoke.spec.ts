@@ -275,24 +275,35 @@ test.describe("HelloCrown smoke E2E", () => {
           ])
           .returning();
 
-        await db.insert(candidates).values([
-          {
-            eventId: createdEvent.id,
-            name: "Bob Stale",
-            rollNo: `E2E-SM1-${suffix}`,
-            gender: "male",
-            photoKey: `e2e/${createdEvent.id}/bob.png`,
-            photoUrl: `data:image/png;base64,${TINY_PNG.toString("base64")}`,
-          },
-          {
-            eventId: createdEvent.id,
-            name: "Alice Stale",
-            rollNo: `E2E-SF1-${suffix}`,
-            gender: "female",
-            photoKey: `e2e/${createdEvent.id}/alice.png`,
-            photoUrl: `data:image/png;base64,${TINY_PNG.toString("base64")}`,
-          },
-        ]);
+        const [bobStale] = await db
+          .insert(candidates)
+          .values([
+            {
+              eventId: createdEvent.id,
+              name: "Bob Stale",
+              rollNo: `E2E-SM1-${suffix}`,
+              gender: "male",
+              photoKey: `e2e/${createdEvent.id}/bob.png`,
+              photoUrl: `data:image/png;base64,${TINY_PNG.toString("base64")}`,
+            },
+            {
+              eventId: createdEvent.id,
+              name: "Charlie Stale",
+              rollNo: `E2E-SM2-${suffix}`,
+              gender: "male",
+              photoKey: `e2e/${createdEvent.id}/charlie.png`,
+              photoUrl: `data:image/png;base64,${TINY_PNG.toString("base64")}`,
+            },
+            {
+              eventId: createdEvent.id,
+              name: "Alice Stale",
+              rollNo: `E2E-SF1-${suffix}`,
+              gender: "female",
+              photoKey: `e2e/${createdEvent.id}/alice.png`,
+              photoUrl: `data:image/png;base64,${TINY_PNG.toString("base64")}`,
+            },
+          ])
+          .returning();
 
         // Voter loads the initial open roster and selects every Title
         await page.goto("/");
@@ -305,11 +316,12 @@ test.describe("HelloCrown smoke E2E", () => {
           .getByText("Alice Stale")
           .click();
 
-        // Admin pauses voting, adds a new Title, and reopens while Voter tab stays open
+        // Admin pauses voting, deletes Bob, adds a new Title, and reopens while Voter tab stays open
         await db
           .update(events)
           .set({ manualState: "closed" })
           .where(eq(events.id, createdEvent.id));
+        await db.delete(candidates).where(eq(candidates.id, bobStale.id));
         const [mrPopularTitle] = await db
           .insert(titles)
           .values({
@@ -324,7 +336,7 @@ test.describe("HelloCrown smoke E2E", () => {
           .set({ manualState: "open" })
           .where(eq(events.id, createdEvent.id));
 
-        // Submitting stale Vote shows refresh prompt and refreshes the roster in place
+        // Submitting stale Vote shows refresh prompt, refreshes the roster, and prunes deleted selection
         await page.getByRole("button", { name: /submit vote/i }).click();
         await expect(
           page.getByText(
@@ -334,11 +346,22 @@ test.describe("HelloCrown smoke E2E", () => {
         await expect(
           page.locator(`fieldset[data-title-id="${mrPopularTitle.id}"]`),
         ).toBeVisible();
+        await expect(
+          page.locator(`fieldset[data-title-id="${kingTitle.id}"]`),
+        ).not.toContainText("Bob Stale");
+        await expect(page.getByText("1 / 3 titles selected")).toBeVisible();
+        await expect(
+          page.getByRole("button", { name: /submit vote/i }),
+        ).toBeDisabled();
 
         // Completing the updated Vote succeeds cleanly
         await page
+          .locator(`fieldset[data-title-id="${kingTitle.id}"]`)
+          .getByText("Charlie Stale")
+          .click();
+        await page
           .locator(`fieldset[data-title-id="${mrPopularTitle.id}"]`)
-          .getByText("Bob Stale")
+          .getByText("Charlie Stale")
           .click();
         await page.getByRole("button", { name: /submit vote/i }).click();
         await expectAlreadyVotedState(page);
@@ -623,6 +646,12 @@ test.describe("HelloCrown smoke E2E", () => {
           ).toBeVisible();
           await expect(
             staleVoterPage.locator("fieldset", { hasText: "King Renamed" }),
+          ).toBeVisible();
+          await expect(
+            staleVoterPage.locator("fieldset", { hasText: "Best Smile" }),
+          ).toHaveCount(0);
+          await expect(
+            staleVoterPage.getByText("Bob Renamed").first(),
           ).toBeVisible();
         } finally {
           await staleVoterContext.close();
