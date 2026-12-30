@@ -1,6 +1,7 @@
 import { eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { events, titleChoices, votes } from "@/db/schema";
+import { createCandidate, deleteCandidate } from "@/lib/candidates/service";
 import {
   createEvent,
   getEventById,
@@ -612,5 +613,99 @@ describe("submitVote", () => {
     expect(
       (await getEventById(adminDeps(), { id: seeded.event.id })).voteCount,
     ).toBe(MAX_VOTES_PER_IP + 1);
+  });
+
+  it("rejects stale Voter submissions with INCOMPLETE_VOTE or INVALID_CHOICE after a close -> edit -> reopen cycle", async () => {
+    const seeded = await seedEventFixture(ctx.db, {
+      name: "Stale Roster Event",
+      manualState: "open",
+      now: FIXED_NOW,
+      titles: [{ name: "King", gender: "male" }],
+      candidates: [{ name: "Bob", rollNo: "1CS-1", gender: "male" }],
+    });
+    const [king] = seeded.titles;
+    const [bob] = seeded.candidates;
+
+    // Close -> add a new Title -> reopen
+    await toggleEventVoting(adminDeps(), {
+      id: seeded.event.id,
+      manualState: "closed",
+    });
+    const mrPopular = await createTitle(adminDeps(), {
+      eventId: seeded.event.id,
+      name: "Mr. Popular",
+      gender: "male",
+    });
+    await toggleEventVoting(adminDeps(), {
+      id: seeded.event.id,
+      manualState: "open",
+    });
+
+    // Stale Vote missing the newly added Title -> INCOMPLETE_VOTE
+    await expect(
+      submitVote(
+        { db: ctx.db, now: FIXED_NOW, clientIp: "203.0.113.95" },
+        {
+          eventId: seeded.event.id,
+          choices: [{ titleId: king.id, candidateId: bob.id }],
+        },
+      ),
+    ).rejects.toMatchObject({ code: "INCOMPLETE_VOTE", status: 400 });
+
+    // Close -> remove Bob and add Charlie -> reopen
+    await toggleEventVoting(adminDeps(), {
+      id: seeded.event.id,
+      manualState: "closed",
+    });
+    const charlie = await createCandidate(adminDeps(), {
+      eventId: seeded.event.id,
+      name: "Charlie",
+      rollNo: "1CS-2",
+      gender: "male",
+      photo: {
+        body: new Uint8Array([
+          0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00,
+          0x0d,
+        ]),
+        contentType: "image/png",
+      },
+    });
+    await deleteCandidate(adminDeps(), {
+      eventId: seeded.event.id,
+      id: bob.id,
+    });
+    await toggleEventVoting(adminDeps(), {
+      id: seeded.event.id,
+      manualState: "open",
+    });
+
+    // Stale Vote referencing the deleted Candidate -> INVALID_CHOICE
+    await expect(
+      submitVote(
+        { db: ctx.db, now: FIXED_NOW, clientIp: "203.0.113.95" },
+        {
+          eventId: seeded.event.id,
+          choices: [
+            { titleId: king.id, candidateId: bob.id },
+            { titleId: mrPopular.id, candidateId: charlie.id },
+          ],
+        },
+      ),
+    ).rejects.toMatchObject({ code: "INVALID_CHOICE", status: 400 });
+
+    // Submitting with the refreshed roster succeeds
+    await submitVote(
+      { db: ctx.db, now: FIXED_NOW, clientIp: "203.0.113.95" },
+      {
+        eventId: seeded.event.id,
+        choices: [
+          { titleId: king.id, candidateId: charlie.id },
+          { titleId: mrPopular.id, candidateId: charlie.id },
+        ],
+      },
+    );
+    expect(
+      (await getEventById(adminDeps(), { id: seeded.event.id })).voteCount,
+    ).toBe(1);
   });
 });

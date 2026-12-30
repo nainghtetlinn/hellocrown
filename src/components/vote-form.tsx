@@ -9,6 +9,26 @@ import { CandidatePhoto } from "@/components/candidate-photo";
 import { GenderBadge } from "@/components/gender-badge";
 import { Button } from "@/components/ui/button";
 import type { PublicTitle } from "@/lib/events/service";
+import type { VoteErrorCode } from "@/lib/votes/service";
+
+export const STALE_ROSTER_ERROR_MESSAGE =
+  "The candidate or title list has changed. Please refresh and review your selections before submitting.";
+
+export function resolveVoteSubmissionFailure(result: {
+  error: string;
+  code?: VoteErrorCode;
+}): { message: string; shouldRefresh: boolean } {
+  if (result.code === "INCOMPLETE_VOTE" || result.code === "INVALID_CHOICE") {
+    return {
+      message: STALE_ROSTER_ERROR_MESSAGE,
+      shouldRefresh: true,
+    };
+  }
+  return {
+    message: result.error,
+    shouldRefresh: result.code === "VOTING_CLOSED",
+  };
+}
 
 export function AlreadyVotedPanel({ eventName }: { eventName: string }) {
   return (
@@ -83,8 +103,9 @@ export function VoteForm({
         return;
       }
 
-      setError(result.error);
-      if (result.code === "VOTING_CLOSED") {
+      const failure = resolveVoteSubmissionFailure(result);
+      setError(failure.message);
+      if (failure.shouldRefresh) {
         router.refresh();
       }
     });

@@ -5,6 +5,10 @@ import {
   FeaturedEventView,
   type SerializedFeaturedEvent,
 } from "@/components/featured-event-view";
+import {
+  resolveVoteSubmissionFailure,
+  STALE_ROSTER_ERROR_MESSAGE,
+} from "@/components/vote-form";
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({
@@ -165,5 +169,51 @@ describe("FeaturedEventView", () => {
     expect(openEmpty).toContain(
       "No titles with eligible candidates are available",
     );
+  });
+});
+
+describe("resolveVoteSubmissionFailure", () => {
+  it("returns the stale-roster refresh prompt and requests refresh for INCOMPLETE_VOTE and INVALID_CHOICE", () => {
+    expect(
+      resolveVoteSubmissionFailure({
+        code: "INCOMPLETE_VOTE",
+        error: "original incomplete error",
+      }),
+    ).toEqual({
+      message: STALE_ROSTER_ERROR_MESSAGE,
+      shouldRefresh: true,
+    });
+
+    expect(
+      resolveVoteSubmissionFailure({
+        code: "INVALID_CHOICE",
+        error: "original invalid choice error",
+      }),
+    ).toEqual({
+      message: STALE_ROSTER_ERROR_MESSAGE,
+      shouldRefresh: true,
+    });
+  });
+
+  it("refreshes on VOTING_CLOSED while preserving the server error message and skips refresh on other errors", () => {
+    expect(
+      resolveVoteSubmissionFailure({
+        code: "VOTING_CLOSED",
+        error: "Voting is closed.",
+      }),
+    ).toEqual({
+      message: "Voting is closed.",
+      shouldRefresh: true,
+    });
+
+    expect(
+      resolveVoteSubmissionFailure({
+        code: "IP_LIMIT_REACHED",
+        error: "This network has reached the voting limit for this event.",
+      }),
+    ).toEqual({
+      message: "This network has reached the voting limit for this event.",
+      shouldRefresh: false,
+    });
   });
 });

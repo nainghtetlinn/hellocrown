@@ -232,6 +232,122 @@ test.describe("HelloCrown smoke E2E", () => {
     }
   });
 
+  test("Stale Voter tab sees refresh prompt and loads updated roster after a pause-to-edit cycle", async ({
+    browser,
+  }) => {
+    const suffix = Date.now();
+    const eventName = `E2E Stale Voter ${suffix}`;
+    const context = await browser.newContext();
+    const page = await context.newPage();
+
+    try {
+      await withFeaturedEventCleanup(async ({ db, setCreatedEventId }) => {
+        await db
+          .update(events)
+          .set({ isFeatured: false })
+          .where(eq(events.isFeatured, true));
+
+        const [createdEvent] = await db
+          .insert(events)
+          .values({
+            name: eventName,
+            isFeatured: true,
+            manualState: "open",
+          })
+          .returning();
+        setCreatedEventId(createdEvent.id);
+
+        const [kingTitle, queenTitle] = await db
+          .insert(titles)
+          .values([
+            {
+              eventId: createdEvent.id,
+              name: "King",
+              gender: "male",
+              sortOrder: 0,
+            },
+            {
+              eventId: createdEvent.id,
+              name: "Queen",
+              gender: "female",
+              sortOrder: 1,
+            },
+          ])
+          .returning();
+
+        await db.insert(candidates).values([
+          {
+            eventId: createdEvent.id,
+            name: "Bob Stale",
+            rollNo: `E2E-SM1-${suffix}`,
+            gender: "male",
+            photoKey: `e2e/${createdEvent.id}/bob.png`,
+            photoUrl: `data:image/png;base64,${TINY_PNG.toString("base64")}`,
+          },
+          {
+            eventId: createdEvent.id,
+            name: "Alice Stale",
+            rollNo: `E2E-SF1-${suffix}`,
+            gender: "female",
+            photoKey: `e2e/${createdEvent.id}/alice.png`,
+            photoUrl: `data:image/png;base64,${TINY_PNG.toString("base64")}`,
+          },
+        ]);
+
+        // Voter loads the initial open roster and selects every Title
+        await page.goto("/");
+        await page
+          .locator(`fieldset[data-title-id="${kingTitle.id}"]`)
+          .getByText("Bob Stale")
+          .click();
+        await page
+          .locator(`fieldset[data-title-id="${queenTitle.id}"]`)
+          .getByText("Alice Stale")
+          .click();
+
+        // Admin pauses voting, adds a new Title, and reopens while Voter tab stays open
+        await db
+          .update(events)
+          .set({ manualState: "closed" })
+          .where(eq(events.id, createdEvent.id));
+        const [mrPopularTitle] = await db
+          .insert(titles)
+          .values({
+            eventId: createdEvent.id,
+            name: "Mr. Popular",
+            gender: "male",
+            sortOrder: 2,
+          })
+          .returning();
+        await db
+          .update(events)
+          .set({ manualState: "open" })
+          .where(eq(events.id, createdEvent.id));
+
+        // Submitting stale Vote shows refresh prompt and refreshes the roster in place
+        await page.getByRole("button", { name: /submit vote/i }).click();
+        await expect(
+          page.getByText(
+            /candidate or title list has changed.*refresh and review/i,
+          ),
+        ).toBeVisible();
+        await expect(
+          page.locator(`fieldset[data-title-id="${mrPopularTitle.id}"]`),
+        ).toBeVisible();
+
+        // Completing the updated Vote succeeds cleanly
+        await page
+          .locator(`fieldset[data-title-id="${mrPopularTitle.id}"]`)
+          .getByText("Bob Stale")
+          .click();
+        await page.getByRole("button", { name: /submit vote/i }).click();
+        await expectAlreadyVotedState(page);
+      });
+    } finally {
+      await context.close();
+    }
+  });
+
   test("Admin signs in, creates an Event with preset and custom Titles, uploads Candidate photos, toggles voting ON, verifies live private counts, and deletes the Event", async ({
     browser,
   }) => {
@@ -383,8 +499,140 @@ test.describe("HelloCrown smoke E2E", () => {
           await expect(winnerRow).toContainText(/\b1\s*vote\b/i);
         }
 
-        // 7. Permanently delete the Event from /admin/events/[id]
-        await adminPage.getByRole("button", { name: /^delete$/i }).click();
+        // 7. Pause-to-edit lifecycle: open a stale Voter tab first, then close, edit, and reopen
+        const staleVoterContext = await browser.newContext();
+        const staleVoterPage = await staleVoterContext.newPage();
+        try {
+          await staleVoterPage.goto("/");
+          for (const titleName of ["King", "Best Smile"]) {
+            await staleVoterPage
+              .locator("fieldset", { hasText: titleName })
+              .getByText("Bob Photo")
+              .click();
+          }
+          await staleVoterPage
+            .locator("fieldset", { hasText: "Queen" })
+            .getByText("Alice Photo")
+            .click();
+
+          // Close voting to unlock roster
+          await adminPage
+            .getByRole("switch", { name: /turn voting off/i })
+            .click();
+          await expect(
+            adminPage.getByText(
+              "Voting is currently open. Close voting to edit Candidates and Titles.",
+            ),
+          ).toHaveCount(0);
+
+          // Verify gender selector is disabled for voted Title while renaming succeeds
+          const kingRow = adminPage.locator("li", { hasText: "King" });
+          await kingRow.getByRole("button", { name: /rename/i }).click();
+          const editTitleDialog = adminPage.getByRole("dialog");
+          await expect(
+            editTitleDialog.locator("#edit-title-gender"),
+          ).toBeDisabled();
+          await expect(
+            editTitleDialog.getByText(
+              "Gender cannot be changed after votes have been recorded.",
+            ),
+          ).toBeVisible();
+          await editTitleDialog
+            .locator("#edit-title-name")
+            .fill("King Renamed");
+          await editTitleDialog
+            .getByRole("button", { name: /save changes/i })
+            .click();
+          await expect(
+            adminPage.locator("li", { hasText: "King Renamed" }),
+          ).toBeVisible();
+
+          // Verify gender selector is disabled for voted Candidate while name edit succeeds
+          const bobCard = adminPage.locator("article", {
+            hasText: "Bob Photo",
+          });
+          await bobCard.getByRole("button", { name: /edit/i }).click();
+          const editCandidateDialog = adminPage.getByRole("dialog");
+          await expect(
+            editCandidateDialog.locator("#edit-candidate-gender"),
+          ).toBeDisabled();
+          await expect(
+            editCandidateDialog.getByText(
+              "Gender cannot be changed after votes have been recorded.",
+            ),
+          ).toBeVisible();
+          await editCandidateDialog
+            .locator("#edit-candidate-name")
+            .fill("Bob Renamed");
+          await editCandidateDialog
+            .getByRole("button", { name: /save changes/i })
+            .click();
+          await expect(
+            adminPage.locator("article", { hasText: "Bob Renamed" }).first(),
+          ).toBeVisible();
+
+          // Add a new Title while closed
+          await adminPage.getByRole("button", { name: /add title/i }).click();
+          const addTitleDialog = adminPage.getByRole("dialog");
+          await addTitleDialog.locator("#new-title-name").fill("Prince");
+          await addTitleDialog
+            .getByRole("button", { name: /add title/i })
+            .click();
+          await expect(
+            adminPage.locator("li", { hasText: "Prince" }),
+          ).toBeVisible();
+
+          // Delete a voted Title and verify exact vote-loss warning count
+          const bestSmileRow = adminPage.locator("li", {
+            hasText: "Best Smile",
+          });
+          await bestSmileRow.getByRole("button", { name: /^delete$/i }).click();
+          const deleteTitleDialog = adminPage.getByRole("dialog");
+          await expect(
+            deleteTitleDialog.getByText(
+              "1 vote(s) will be permanently deleted.",
+            ),
+          ).toBeVisible();
+          await deleteTitleDialog
+            .getByRole("button", { name: /^delete$/i })
+            .click();
+          await expect(
+            adminPage.locator("li", { hasText: "Best Smile" }),
+          ).toHaveCount(0);
+
+          // Reopen voting and confirm the stale Voter tab receives the refresh prompt and updated roster
+          await adminPage
+            .getByRole("switch", { name: /turn voting on/i })
+            .click();
+          await expect(
+            adminPage.getByText(
+              "Voting is currently open. Close voting to edit Candidates and Titles.",
+            ),
+          ).toBeVisible();
+
+          await staleVoterPage
+            .getByRole("button", { name: /submit vote/i })
+            .click();
+          await expect(
+            staleVoterPage.getByText(
+              /candidate or title list has changed.*refresh and review/i,
+            ),
+          ).toBeVisible();
+          await expect(
+            staleVoterPage.locator("fieldset", { hasText: "Prince" }),
+          ).toBeVisible();
+          await expect(
+            staleVoterPage.locator("fieldset", { hasText: "King Renamed" }),
+          ).toBeVisible();
+        } finally {
+          await staleVoterContext.close();
+        }
+
+        // 8. Permanently delete the Event from /admin/events/[id]
+        await adminPage
+          .getByRole("button", { name: /^delete$/i })
+          .first()
+          .click();
         const dialog = adminPage.getByRole("dialog");
         await expect(dialog).toBeVisible();
         await dialog
