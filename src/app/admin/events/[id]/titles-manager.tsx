@@ -47,7 +47,7 @@ import { Input } from "@/components/ui/input";
 import { type Gender, PRESET_TITLES } from "@/lib/titles/constants";
 import type { TitleSummary } from "@/lib/titles/service";
 import {
-  createTitleAction,
+  createTitlesAction,
   deleteTitleAction,
   reorderTitlesAction,
   type TitleActionResult,
@@ -123,6 +123,7 @@ export function TitlesManager({
   const [isAddOpen, setIsAddOpen] = useState(false);
   const [newName, setNewName] = useState("");
   const [newGender, setNewGender] = useState<Gender>("male");
+  const [selectedPresetNames, setSelectedPresetNames] = useState<string[]>([]);
   const [addError, setAddError] = useState<string | null>(null);
   const [isAdding, setIsAdding] = useState(false);
 
@@ -177,6 +178,14 @@ export function TitlesManager({
   const unusedPresets = PRESET_TITLES.filter(
     (preset) => !existingLowerNames.has(preset.name.toLowerCase()),
   );
+  const selectedPresets = unusedPresets.filter((preset) =>
+    selectedPresetNames.includes(preset.name),
+  );
+  const allPresetsSelected =
+    unusedPresets.length > 0 && selectedPresets.length === unusedPresets.length;
+  const trimmedNewName = newName.trim();
+  const totalTitlesToAdd =
+    selectedPresets.length + (trimmedNewName.length > 0 ? 1 : 0);
 
   const hasOrderChanged = useMemo(() => {
     if (!isSortMode) return false;
@@ -225,30 +234,66 @@ export function TitlesManager({
   function resetAddDialog() {
     setNewName("");
     setNewGender("male");
+    setSelectedPresetNames([]);
     setAddError(null);
+  }
+
+  function togglePresetTitle(presetName: string) {
+    setAddError(null);
+    setSelectedPresetNames((current) =>
+      current.includes(presetName)
+        ? current.filter((item) => item !== presetName)
+        : [...current, presetName],
+    );
+  }
+
+  function handleToggleAllPresets() {
+    setAddError(null);
+    setSelectedPresetNames(
+      allPresetsSelected ? [] : unusedPresets.map((preset) => preset.name),
+    );
   }
 
   async function handleAdd(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (isRosterLocked) return;
 
-    const trimmed = newName.trim();
-    if (!trimmed) {
-      setAddError("Title name is required.");
-      return;
+    const titlesToCreate: Array<{ name: string; gender: Gender }> =
+      selectedPresets.map((preset) => ({
+        name: preset.name,
+        gender: preset.gender,
+      }));
+
+    if (trimmedNewName) {
+      const lower = trimmedNewName.toLowerCase();
+      if (existingLowerNames.has(lower)) {
+        setAddError(
+          `A title named "${trimmedNewName}" already exists in this event.`,
+        );
+        return;
+      }
+      if (
+        selectedPresets.some((preset) => preset.name.toLowerCase() === lower)
+      ) {
+        setAddError(
+          `"${trimmedNewName}" is already selected as a preset title.`,
+        );
+        return;
+      }
+      titlesToCreate.push({ name: trimmedNewName, gender: newGender });
     }
-    if (existingLowerNames.has(trimmed.toLowerCase())) {
-      setAddError(`A title named "${trimmed}" already exists in this event.`);
+
+    if (titlesToCreate.length === 0) {
+      setAddError("Enter a title name or select at least one preset.");
       return;
     }
 
     setIsAdding(true);
     await runMutation(
       () =>
-        createTitleAction({
+        createTitlesAction({
           eventId,
-          name: trimmed,
-          gender: newGender,
+          titles: titlesToCreate,
         }),
       {
         onError: setAddError,
@@ -259,13 +304,6 @@ export function TitlesManager({
       },
     );
     setIsAdding(false);
-  }
-
-  async function handleQuickAddPreset(name: string, gender: Gender) {
-    if (isRosterLocked) return;
-    await runMutation(() => createTitleAction({ eventId, name, gender }), {
-      onError: setAddError,
-    });
   }
 
   function openEditDialog(title: TitleSummary) {
@@ -553,7 +591,7 @@ export function TitlesManager({
           <DialogHeader>
             <DialogTitle>Add Title</DialogTitle>
             <DialogDescription>
-              Create a custom Title or quick-add a preset below.
+              Create a custom Title, select preset Titles below, or both.
             </DialogDescription>
           </DialogHeader>
 
@@ -589,28 +627,47 @@ export function TitlesManager({
 
             {unusedPresets.length > 0 ? (
               <div className="flex flex-col gap-2 border-t pt-3">
-                <p className="text-xs font-medium text-muted-foreground">
-                  Quick-add preset Titles
-                </p>
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-xs font-medium text-muted-foreground">
+                    Select preset Titles
+                  </p>
+                  <button
+                    type="button"
+                    disabled={controlsDisabled}
+                    onClick={handleToggleAllPresets}
+                    className="text-xs font-medium text-primary hover:underline disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    {allPresetsSelected ? "Clear" : "Select all"}
+                  </button>
+                </div>
                 <div className="flex flex-wrap gap-2">
-                  {unusedPresets.map((preset) => (
-                    <Button
-                      key={preset.name}
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      disabled={controlsDisabled}
-                      onClick={() =>
-                        handleQuickAddPreset(preset.name, preset.gender)
-                      }
-                    >
-                      <Plus data-icon="inline-start" aria-hidden="true" />
-                      {preset.name}
-                      <span className="text-xs text-muted-foreground">
-                        ({preset.gender === "male" ? "Male" : "Female"})
-                      </span>
-                    </Button>
-                  ))}
+                  {unusedPresets.map((preset) => {
+                    const isSelected = selectedPresetNames.includes(
+                      preset.name,
+                    );
+                    return (
+                      <label
+                        key={preset.name}
+                        className={cn(
+                          "inline-flex cursor-pointer items-center gap-2 rounded-full border px-3 py-1.5 text-sm transition-colors",
+                          controlsDisabled && "cursor-not-allowed opacity-50",
+                          isSelected
+                            ? "border-primary bg-primary/10 text-foreground"
+                            : "border-border bg-background text-muted-foreground hover:text-foreground",
+                        )}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={isSelected}
+                          disabled={controlsDisabled}
+                          onChange={() => togglePresetTitle(preset.name)}
+                          className="size-3.5 accent-primary"
+                        />
+                        <span>{preset.name}</span>
+                        <GenderBadge gender={preset.gender} />
+                      </label>
+                    );
+                  })}
                 </div>
               </div>
             ) : null}
@@ -635,7 +692,11 @@ export function TitlesManager({
               </Button>
               <Button type="submit" disabled={controlsDisabled}>
                 <Plus data-icon="inline-start" aria-hidden="true" />
-                {isAdding ? "Adding…" : "Add Title"}
+                {isAdding
+                  ? "Adding…"
+                  : totalTitlesToAdd > 1
+                    ? `Add ${totalTitlesToAdd} Titles`
+                    : "Add Title"}
               </Button>
             </DialogFooter>
           </form>

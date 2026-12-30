@@ -13,6 +13,7 @@ import {
 import { PRESET_TITLES } from "@/lib/titles/constants";
 import {
   createTitle,
+  createTitles,
   deleteTitle,
   listTitles,
   reorderTitles,
@@ -615,5 +616,100 @@ describe("titles service", () => {
     );
     expect(results.totalVotes).toBe(1);
     expect(results.titles).toEqual([]);
+  });
+
+  it("creates multiple Titles atomically with sequential sortOrder and rejects invalid batches without partial inserts", async () => {
+    const deps = { db: ctx.db, session: adminSession(), now: FIXED_NOW };
+    const event = await createEvent(deps, {
+      name: "Batch Title Event",
+      titles: [{ name: "Existing", gender: "male" }],
+    });
+
+    // Rejects unauthenticated and non-admin callers
+    for (const [session, expectedCode, expectedStatus] of [
+      [null, "UNAUTHORIZED", 401] as const,
+      [nonAdminSession(), "FORBIDDEN", 403] as const,
+    ]) {
+      await expect(
+        createTitles(
+          { db: ctx.db, session, now: FIXED_NOW },
+          { eventId: event.id, titles: [{ name: "King", gender: "male" }] },
+        ),
+      ).rejects.toMatchObject({
+        name: AuthError.name,
+        code: expectedCode,
+        status: expectedStatus,
+      });
+    }
+
+    // Rejects empty list
+    await expect(
+      createTitles(deps, { eventId: event.id, titles: [] }),
+    ).rejects.toMatchObject({
+      name: TitleError.name,
+      code: "VALIDATION_ERROR",
+      status: 400,
+    });
+
+    // Rejects duplicate inside batch (case-insensitive)
+    await expect(
+      createTitles(deps, {
+        eventId: event.id,
+        titles: [
+          { name: "King", gender: "male" },
+          { name: "king", gender: "male" },
+        ],
+      }),
+    ).rejects.toMatchObject({
+      name: TitleError.name,
+      code: "DUPLICATE_NAME",
+      status: 409,
+    });
+
+    // Rejects batch colliding with existing title without inserting earlier valid entries
+    await expect(
+      createTitles(deps, {
+        eventId: event.id,
+        titles: [
+          { name: "King", gender: "male" },
+          { name: "existing", gender: "male" },
+        ],
+      }),
+    ).rejects.toMatchObject({
+      name: TitleError.name,
+      code: "DUPLICATE_NAME",
+      status: 409,
+    });
+    expect(
+      (await listTitles(deps, { eventId: event.id })).map((t) => t.name),
+    ).toEqual(["Existing"]);
+
+    // Creates all titles in order continuing from existing max sortOrder
+    const created = await createTitles(deps, {
+      eventId: event.id,
+      titles: [
+        { name: "  King  ", gender: "male" },
+        { name: "Queen", gender: "female" },
+        { name: "Prince", gender: "male" },
+      ],
+    });
+    expect(created.map((t) => [t.name, t.gender, t.sortOrder])).toEqual([
+      ["King", "male", 1],
+      ["Queen", "female", 2],
+      ["Prince", "male", 3],
+    ]);
+
+    // Rejects batch when roster is locked
+    await toggleEventVoting(deps, { id: event.id, manualState: "open" });
+    await expect(
+      createTitles(deps, {
+        eventId: event.id,
+        titles: [{ name: "Princess", gender: "female" }],
+      }),
+    ).rejects.toMatchObject({
+      name: TitleError.name,
+      code: "ROSTER_LOCKED",
+      status: 409,
+    });
   });
 });

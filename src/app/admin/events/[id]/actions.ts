@@ -24,6 +24,7 @@ import { EventError } from "@/lib/events/service";
 import { getObjectStorage } from "@/lib/storage/neon-s3";
 import {
   createTitle,
+  createTitles,
   deleteTitle,
   reorderTitles,
   TitleError,
@@ -127,6 +128,16 @@ export async function createTitleAction(input: {
   return runAdminRosterAction(async (session) => {
     const title = await createTitle({ db: getDb(), session }, input);
     return { eventId: input.eventId, data: { title } };
+  });
+}
+
+export async function createTitlesAction(input: {
+  eventId: string;
+  titles: Array<{ name: string; gender: string }>;
+}): Promise<TitleActionResult<{ titles: TitleSummary[] }>> {
+  return runAdminRosterAction(async (session) => {
+    const createdTitles = await createTitles({ db: getDb(), session }, input);
+    return { eventId: input.eventId, data: { titles: createdTitles } };
   });
 }
 

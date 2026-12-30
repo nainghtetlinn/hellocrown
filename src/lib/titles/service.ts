@@ -207,6 +207,96 @@ export async function createTitle(
   }
 }
 
+export async function createTitles(
+  deps: TitleDeps,
+  input: {
+    eventId: string;
+    titles: Array<{ name: string; gender: string }>;
+  },
+): Promise<TitleSummary[]> {
+  requireAdmin(deps.session);
+  assertValidUuid(input.eventId, "Event");
+
+  if (!Array.isArray(input.titles) || input.titles.length === 0) {
+    throw new TitleError("VALIDATION_ERROR", "At least one title is required");
+  }
+
+  const seenLower = new Set<string>();
+  const normalized: Array<{ name: string; gender: Gender }> = [];
+
+  for (const raw of input.titles) {
+    if (!raw || typeof raw !== "object") {
+      throw new TitleError("VALIDATION_ERROR", "Title entry is invalid");
+    }
+    const name = normalizeTitleName(raw.name);
+    const gender = assertValidGender(raw.gender);
+    const lower = name.toLowerCase();
+    if (seenLower.has(lower)) {
+      throw new TitleError("DUPLICATE_NAME", `Duplicate title name "${name}"`);
+    }
+    seenLower.add(lower);
+    normalized.push({ name, gender });
+  }
+
+  const now = deps.now ?? new Date();
+
+  try {
+    return await deps.db.transaction(async (tx) => {
+      const event = await lockAndLoadEvent(tx, input.eventId);
+      assertEventUnlocked(event, now);
+
+      const existingRows = await tx
+        .select({ name: titles.name })
+        .from(titles)
+        .where(eq(titles.eventId, input.eventId));
+      const existingLower = new Set(
+        existingRows.map((row) => row.name.toLowerCase()),
+      );
+
+      for (const item of normalized) {
+        if (existingLower.has(item.name.toLowerCase())) {
+          throw new TitleError(
+            "DUPLICATE_NAME",
+            `A title named "${item.name}" already exists in this event`,
+          );
+        }
+      }
+
+      const [{ nextOrder }] = await tx
+        .select({
+          nextOrder: sql<number>`COALESCE(MAX(${titles.sortOrder}), -1) + 1`,
+        })
+        .from(titles)
+        .where(eq(titles.eventId, input.eventId));
+
+      const baseOrder = Number(nextOrder);
+      const created = await tx
+        .insert(titles)
+        .values(
+          normalized.map((item, index) => ({
+            eventId: input.eventId,
+            name: item.name,
+            gender: item.gender,
+            sortOrder: baseOrder + index,
+          })),
+        )
+        .returning();
+
+      return created
+        .map(toTitleSummary)
+        .sort((a, b) => a.sortOrder - b.sortOrder);
+    });
+  } catch (error) {
+    if (isUniqueViolation(error)) {
+      throw new TitleError(
+        "DUPLICATE_NAME",
+        "One or more titles already exist in this event",
+      );
+    }
+    throw error;
+  }
+}
+
 export async function updateTitle(
   deps: TitleDeps,
   input: { eventId: string; id: string; name?: string; gender?: string },
