@@ -3,27 +3,27 @@
 import { revalidatePath } from "next/cache";
 import { cookies, headers } from "next/headers";
 import { getDb } from "@/db";
-import { getVotedCookieName } from "@/lib/ballots/cookie";
-import { extractClientIp } from "@/lib/ballots/ip";
+import { getVotedCookieName } from "@/lib/votes/cookie";
+import { extractClientIp } from "@/lib/votes/ip";
 import {
-  type BallotChoiceInput,
-  BallotError,
-  type BallotErrorCode,
-  submitBallot,
-} from "@/lib/ballots/service";
+  submitVote,
+  type VoteChoiceInput,
+  VoteError,
+  type VoteErrorCode,
+} from "@/lib/votes/service";
 
-export type SubmitBallotActionResult =
+export type SubmitVoteActionResult =
   | { ok: true }
   | {
       ok: false;
       error: string;
-      code?: BallotErrorCode;
+      code?: VoteErrorCode;
     };
 
-export async function submitBallotAction(input: {
+export async function submitVoteAction(input: {
   eventId: string;
-  choices: BallotChoiceInput[];
-}): Promise<SubmitBallotActionResult> {
+  choices: VoteChoiceInput[];
+}): Promise<SubmitVoteActionResult> {
   try {
     const [cookieStore, requestHeaders] = await Promise.all([
       cookies(),
@@ -33,7 +33,7 @@ export async function submitBallotAction(input: {
     const hasVotedCookie = cookieStore.has(getVotedCookieName(input.eventId));
     const clientIp = extractClientIp(requestHeaders);
 
-    const result = await submitBallot(
+    const result = await submitVote(
       {
         db: getDb(),
         now: new Date(),
@@ -57,18 +57,18 @@ export async function submitBallotAction(input: {
 
     return { ok: true };
   } catch (error) {
-    if (error instanceof BallotError) {
+    if (error instanceof VoteError) {
       return {
         ok: false,
         error: error.message,
         code: error.code,
       };
     }
-    console.error("Ballot submission failed:", error);
+    console.error("Vote submission failed:", error);
     return {
       ok: false,
       error:
-        "Something went wrong while submitting your ballot. Please try again.",
+        "Something went wrong while submitting your vote. Please try again.",
     };
   }
 }

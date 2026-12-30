@@ -1,9 +1,9 @@
 import { Crown, Eye } from "lucide-react";
 import type { ReactNode } from "react";
-import { AlreadyVotedPanel, BallotForm } from "@/components/ballot-form";
 import { CandidatePhoto } from "@/components/candidate-photo";
 import { EventStatusBadge } from "@/components/event-status-badge";
 import { GenderBadge } from "@/components/gender-badge";
+import { AlreadyVotedPanel, VoteForm } from "@/components/vote-form";
 import { VotingCountdown } from "@/components/voting-countdown";
 import { formatEventDateTime } from "@/lib/events/datetime";
 import type {
@@ -57,7 +57,7 @@ function NonVotingState({ event }: { event: SerializedFeaturedEvent }) {
   const isDraft = event.status === "draft";
   const description = isDraft
     ? "Voting is not currently open. This event is still being prepared — check back soon."
-    : "Voting is closed and no longer accepting ballots.";
+    : "Voting is closed and no longer accepting votes.";
   const hasEndedBySchedule =
     !isDraft &&
     event.endsAt !== null &&
@@ -173,7 +173,7 @@ export function FeaturedEventView({
   }
 
   const isScheduled = event.status === "scheduled";
-  const showBallotForm = !isScheduled && !hasVoted && event.titles.length > 0;
+  const showVoteForm = !isScheduled && !hasVoted && event.titles.length > 0;
 
   return (
     <main className="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-8 px-4 py-8 sm:px-6 sm:py-12">
@@ -215,8 +215,8 @@ export function FeaturedEventView({
 
       {!isScheduled && hasVoted ? (
         <AlreadyVotedPanel eventName={event.name} />
-      ) : showBallotForm ? (
-        <BallotForm
+      ) : showVoteForm ? (
+        <VoteForm
           eventId={event.id}
           eventName={event.name}
           titles={event.titles}

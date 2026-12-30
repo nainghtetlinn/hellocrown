@@ -7,7 +7,7 @@ export type EventWindowInput = {
   endsAt: Date | null;
   manualState: EventManualState;
   hasOpenedVoting: boolean;
-  ballotCount?: number;
+  voteCount?: number;
 };
 
 export function resolveEventStatus(
@@ -40,13 +40,13 @@ export function resolveEventStatus(
 }
 
 export function isRosterLocked(input: EventWindowInput, now: Date): boolean {
-  const ballotCount = input.ballotCount ?? 0;
+  const voteCount = input.voteCount ?? 0;
   const status = resolveEventStatus(input, now);
 
   return (
     input.hasOpenedVoting ||
     status === "open" ||
-    ballotCount > 0 ||
+    voteCount > 0 ||
     (input.startsAt !== null &&
       now >= input.startsAt &&
       input.manualState !== "closed")

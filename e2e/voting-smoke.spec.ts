@@ -87,7 +87,7 @@ async function expectAlreadyVotedState(page: Page) {
 }
 
 test.describe("HelloCrown smoke E2E", () => {
-  test("Voter previews Candidates with countdown, submits a complete Ballot once open, and sees already-voted state without countdown on reload", async ({
+  test("Voter previews Candidates with countdown, submits a complete Vote once open, and sees already-voted state without countdown on reload", async ({
     browser,
   }) => {
     const suffix = Date.now();
@@ -171,7 +171,7 @@ test.describe("HelloCrown smoke E2E", () => {
         await expect(page.getByText("Bob Candidate")).toBeVisible();
         await expect(page.getByText("Alice Candidate")).toBeVisible();
         await expect(
-          page.getByRole("button", { name: /submit ballot/i }),
+          page.getByRole("button", { name: /submit vote/i }),
         ).toHaveCount(0);
         await expectNoRemainingVotesOrTallyUi(page);
 
@@ -192,14 +192,14 @@ test.describe("HelloCrown smoke E2E", () => {
         );
 
         const progressbar = page.getByRole("progressbar", {
-          name: /ballot selection progress/i,
+          name: /vote selection progress/i,
         });
         await expect(progressbar).toHaveAttribute("aria-valuenow", "0");
         await expect(progressbar).toHaveAttribute("aria-valuemax", "2");
         await expect(page.getByText("0 / 2 titles selected")).toBeVisible();
 
         const submitButton = page.getByRole("button", {
-          name: /submit ballot/i,
+          name: /submit vote/i,
         });
         await expect(submitButton).toBeDisabled();
 
@@ -221,7 +221,7 @@ test.describe("HelloCrown smoke E2E", () => {
         await expect(page.getByText("2 / 2 titles selected")).toBeVisible();
         await expect(submitButton).toBeEnabled();
 
-        // Submit ballot -> confirmation with countdown hidden
+        // Submit vote -> confirmation with countdown hidden
         await submitButton.click();
         await expectAlreadyVotedState(page);
 
@@ -280,7 +280,7 @@ test.describe("HelloCrown smoke E2E", () => {
         const match = adminPage.url().match(/\/admin\/events\/([0-9a-f-]+)$/i);
         setCreatedEventId(match?.[1] ?? null);
 
-        // Temporarily mark as Featured so a Voter can submit a live Ballot
+        // Temporarily mark as Featured so a Voter can submit a live Vote
         await adminPage
           .getByRole("switch", { name: /set as featured event/i })
           .click();
@@ -331,9 +331,9 @@ test.describe("HelloCrown smoke E2E", () => {
         await expect(
           adminPage.getByText("Candidates and Titles are permanently locked"),
         ).toBeVisible();
-        await expect(adminPage.getByTestId("total-ballots")).toHaveText("0");
+        await expect(adminPage.getByTestId("total-votes")).toHaveText("0");
 
-        // 5. Cast a live Ballot as an unauthenticated Voter in a separate context
+        // 5. Cast a live Vote as an unauthenticated Voter in a separate context
         const voterContext = await browser.newContext();
         const voterPage = await voterContext.newPage();
         try {
@@ -353,9 +353,7 @@ test.describe("HelloCrown smoke E2E", () => {
             .getByText("Alice Photo")
             .click();
 
-          await voterPage
-            .getByRole("button", { name: /submit ballot/i })
-            .click();
+          await voterPage.getByRole("button", { name: /submit vote/i }).click();
           await expectAlreadyVotedState(voterPage);
         } finally {
           await voterContext.close();
@@ -365,7 +363,7 @@ test.describe("HelloCrown smoke E2E", () => {
         await adminPage
           .getByRole("button", { name: /refresh results/i })
           .click();
-        await expect(adminPage.getByTestId("total-ballots")).toHaveText("1");
+        await expect(adminPage.getByTestId("total-votes")).toHaveText("1");
 
         for (const [titleName, expectedWinner] of [
           ["King", "Bob Photo"],

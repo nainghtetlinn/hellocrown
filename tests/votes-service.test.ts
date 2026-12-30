@@ -1,16 +1,12 @@
 import { eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { ballots, events, titleChoices } from "@/db/schema";
-import {
-  BallotError,
-  MAX_BALLOTS_PER_IP,
-  submitBallot,
-} from "@/lib/ballots/service";
+import { events, titleChoices, votes } from "@/db/schema";
 import {
   createEvent,
   getEventById,
   toggleEventVoting,
 } from "@/lib/events/service";
+import { MAX_VOTES_PER_IP, submitVote, VoteError } from "@/lib/votes/service";
 import {
   adminSession,
   createTestContext,
@@ -20,12 +16,12 @@ import {
 
 const FIXED_NOW = new Date("2026-12-01T12:00:00.000Z");
 
-describe("submitBallot", () => {
+describe("submitVote", () => {
   let ctx: TestContext;
 
   beforeAll(async () => {
     ctx = await createTestContext({
-      schemaName: "test_ballots",
+      schemaName: "test_votes",
       session: adminSession(),
       now: FIXED_NOW,
     });
@@ -93,10 +89,10 @@ describe("submitBallot", () => {
     return { event: seeded.event, king, mrPopular, queen, bob, charlie, alice };
   }
 
-  it("persists a complete Ballot allowing the same Candidate across compatible Titles and returns a per-Event HttpOnly cookie", async () => {
+  it("persists a complete Vote allowing the same Candidate across compatible Titles and returns a per-Event HttpOnly cookie", async () => {
     const { event, king, mrPopular, queen, bob, alice } = await seedOpenEvent();
 
-    const result = await submitBallot(
+    const result = await submitVote(
       {
         db: ctx.db,
         now: FIXED_NOW,
@@ -120,16 +116,16 @@ describe("submitBallot", () => {
     expect(result.votedCookie.options.sameSite).toBe("lax");
     expect(result.votedCookie.options.path).toBe("/");
 
-    const [savedBallot] = await ctx.db
+    const [savedVote] = await ctx.db
       .select()
-      .from(ballots)
-      .where(eq(ballots.id, result.ballotId));
-    expect(savedBallot?.voterIp).toBe("203.0.113.10");
+      .from(votes)
+      .where(eq(votes.id, result.voteId));
+    expect(savedVote?.voterIp).toBe("203.0.113.10");
 
     const savedChoices = await ctx.db
       .select()
       .from(titleChoices)
-      .where(eq(titleChoices.ballotId, result.ballotId));
+      .where(eq(titleChoices.voteId, result.voteId));
     expect(savedChoices).toHaveLength(3);
     expect(
       savedChoices.map((c) => ({
@@ -163,7 +159,7 @@ describe("submitBallot", () => {
     expect(before.hasOpenedVoting).toBe(false);
     expect(before.status).toBe("open");
 
-    await submitBallot(
+    await submitVote(
       {
         db: ctx.db,
         now: FIXED_NOW,
@@ -199,7 +195,7 @@ describe("submitBallot", () => {
 
     // scheduled
     await expect(
-      submitBallot(
+      submitVote(
         {
           db: ctx.db,
           now: new Date("2026-12-01T12:00:00.000Z"),
@@ -211,7 +207,7 @@ describe("submitBallot", () => {
 
     // closed by endsAt
     await expect(
-      submitBallot(
+      submitVote(
         {
           db: ctx.db,
           now: new Date("2026-12-01T16:00:00.000Z"),
@@ -227,7 +223,7 @@ describe("submitBallot", () => {
       manualState: "closed",
     });
     await expect(
-      submitBallot(
+      submitVote(
         {
           db: ctx.db,
           now: new Date("2026-12-01T15:00:00.000Z"),
@@ -240,18 +236,18 @@ describe("submitBallot", () => {
     // draft event
     const draftEvent = await createEvent(adminDeps(), { name: "Draft" });
     await expect(
-      submitBallot(
+      submitVote(
         { db: ctx.db, now: FIXED_NOW, clientIp: "203.0.113.30" },
         { eventId: draftEvent.id, choices: [] },
       ),
     ).rejects.toMatchObject({ code: "VOTING_CLOSED", status: 409 });
   });
 
-  it("rejects repeat Ballot when the browser voted cookie is present", async () => {
+  it("rejects repeat Vote when the browser voted cookie is present", async () => {
     const { event, king, mrPopular, queen, bob, alice } = await seedOpenEvent();
 
     await expect(
-      submitBallot(
+      submitVote(
         {
           db: ctx.db,
           now: FIXED_NOW,
@@ -271,18 +267,18 @@ describe("submitBallot", () => {
 
     const rows = await ctx.db
       .select()
-      .from(ballots)
-      .where(eq(ballots.eventId, event.id));
+      .from(votes)
+      .where(eq(votes.eventId, event.id));
     expect(rows).toHaveLength(0);
   });
 
-  it("rejects incomplete Ballots, duplicate titleIds, gender mismatches, and cross-event IDs", async () => {
+  it("rejects incomplete Votes, duplicate titleIds, gender mismatches, and cross-event IDs", async () => {
     const { event, king, mrPopular, queen, bob, alice } = await seedOpenEvent();
     const other = await seedOpenEvent();
 
     // Missing required Title (queen)
     await expect(
-      submitBallot(
+      submitVote(
         { db: ctx.db, now: FIXED_NOW, clientIp: "203.0.113.50" },
         {
           eventId: event.id,
@@ -292,11 +288,11 @@ describe("submitBallot", () => {
           ],
         },
       ),
-    ).rejects.toMatchObject({ code: "INCOMPLETE_BALLOT", status: 400 });
+    ).rejects.toMatchObject({ code: "INCOMPLETE_VOTE", status: 400 });
 
     // Duplicate titleId
     await expect(
-      submitBallot(
+      submitVote(
         { db: ctx.db, now: FIXED_NOW, clientIp: "203.0.113.50" },
         {
           eventId: event.id,
@@ -312,7 +308,7 @@ describe("submitBallot", () => {
 
     // Gender mismatch (female candidate for male title)
     await expect(
-      submitBallot(
+      submitVote(
         { db: ctx.db, now: FIXED_NOW, clientIp: "203.0.113.50" },
         {
           eventId: event.id,
@@ -327,7 +323,7 @@ describe("submitBallot", () => {
 
     // Cross-event candidateId
     await expect(
-      submitBallot(
+      submitVote(
         { db: ctx.db, now: FIXED_NOW, clientIp: "203.0.113.50" },
         {
           eventId: event.id,
@@ -342,7 +338,7 @@ describe("submitBallot", () => {
 
     // Cross-event titleId
     await expect(
-      submitBallot(
+      submitVote(
         { db: ctx.db, now: FIXED_NOW, clientIp: "203.0.113.50" },
         {
           eventId: event.id,
@@ -357,7 +353,7 @@ describe("submitBallot", () => {
 
     // Case-variant duplicate titleId
     await expect(
-      submitBallot(
+      submitVote(
         { db: ctx.db, now: FIXED_NOW, clientIp: "203.0.113.50" },
         {
           eventId: event.id,
@@ -380,7 +376,7 @@ describe("submitBallot", () => {
       manualState: "open",
     });
     await expect(
-      submitBallot(
+      submitVote(
         { db: ctx.db, now: FIXED_NOW, clientIp: "203.0.113.50" },
         { eventId: emptyOpenEvent.id, choices: [] },
       ),
@@ -388,7 +384,7 @@ describe("submitBallot", () => {
 
     // Invalid UUIDs
     await expect(
-      submitBallot(
+      submitVote(
         { db: ctx.db, now: FIXED_NOW, clientIp: "203.0.113.50" },
         {
           eventId: "not-a-uuid",
@@ -399,12 +395,12 @@ describe("submitBallot", () => {
 
     const saved = await ctx.db
       .select()
-      .from(ballots)
-      .where(eq(ballots.eventId, event.id));
+      .from(votes)
+      .where(eq(votes.eventId, event.id));
     expect(saved).toHaveLength(0);
   });
 
-  it("enforces a hard cap of 3 Ballots per raw IP per Event (independent across IPs and Events) with a generic network-limit error", async () => {
+  it("enforces a hard cap of 3 Votes per raw IP per Event (independent across IPs and Events) with a generic network-limit error", async () => {
     const first = await seedOpenEvent();
     const second = await seedOpenEvent();
     const sharedIp = "203.0.113.60";
@@ -415,8 +411,8 @@ describe("submitBallot", () => {
       { titleId: first.queen.id, candidateId: first.alice!.id },
     ];
 
-    for (let i = 0; i < MAX_BALLOTS_PER_IP; i += 1) {
-      await submitBallot(
+    for (let i = 0; i < MAX_VOTES_PER_IP; i += 1) {
+      await submitVote(
         { db: ctx.db, now: FIXED_NOW, clientIp: sharedIp },
         { eventId: first.event.id, choices: firstChoices },
       );
@@ -425,7 +421,7 @@ describe("submitBallot", () => {
     // 4th attempt from the same IP (e.g. after clearing cookies) is rejected
     let rejected: unknown;
     try {
-      await submitBallot(
+      await submitVote(
         { db: ctx.db, now: FIXED_NOW, clientIp: sharedIp },
         { eventId: first.event.id, choices: firstChoices },
       );
@@ -433,20 +429,20 @@ describe("submitBallot", () => {
       rejected = error;
     }
 
-    expect(rejected).toBeInstanceOf(BallotError);
-    expect((rejected as BallotError).code).toBe("IP_LIMIT_REACHED");
-    expect((rejected as BallotError).status).toBe(429);
-    expect((rejected as BallotError).message).toMatch(/network/i);
-    expect((rejected as BallotError).message).not.toMatch(/\b[0-3]\b/);
+    expect(rejected).toBeInstanceOf(VoteError);
+    expect((rejected as VoteError).code).toBe("IP_LIMIT_REACHED");
+    expect((rejected as VoteError).status).toBe(429);
+    expect((rejected as VoteError).message).toMatch(/network/i);
+    expect((rejected as VoteError).message).not.toMatch(/\b[0-3]\b/);
 
     // Different IP can still vote on the first event
-    await submitBallot(
+    await submitVote(
       { db: ctx.db, now: FIXED_NOW, clientIp: "198.51.100.7" },
       { eventId: first.event.id, choices: firstChoices },
     );
 
     // Same IP can still vote on a different event
-    await submitBallot(
+    await submitVote(
       { db: ctx.db, now: FIXED_NOW, clientIp: sharedIp },
       {
         eventId: second.event.id,
@@ -458,17 +454,17 @@ describe("submitBallot", () => {
       },
     );
 
-    const firstEventBallots = await ctx.db
+    const firstEventVotes = await ctx.db
       .select()
-      .from(ballots)
-      .where(eq(ballots.eventId, first.event.id));
-    expect(firstEventBallots).toHaveLength(4);
-    expect(
-      firstEventBallots.filter((b) => b.voterIp === sharedIp),
-    ).toHaveLength(3);
+      .from(votes)
+      .where(eq(votes.eventId, first.event.id));
+    expect(firstEventVotes).toHaveLength(4);
+    expect(firstEventVotes.filter((b) => b.voterIp === sharedIp)).toHaveLength(
+      3,
+    );
   });
 
-  it("serializes concurrent submissions racing at the 3-Ballot raw IP cap", async () => {
+  it("serializes concurrent submissions racing at the 3-Vote raw IP cap", async () => {
     const { event, king, mrPopular, queen, bob, alice } = await seedOpenEvent();
     const racingIp = "203.0.113.70";
     const choices = [
@@ -479,7 +475,7 @@ describe("submitBallot", () => {
 
     const outcomes = await Promise.allSettled(
       Array.from({ length: 6 }, () =>
-        submitBallot(
+        submitVote(
           { db: ctx.db, now: FIXED_NOW, clientIp: racingIp },
           { eventId: event.id, choices },
         ),
@@ -491,24 +487,24 @@ describe("submitBallot", () => {
       (o): o is PromiseRejectedResult => o.status === "rejected",
     );
 
-    expect(fulfilled).toHaveLength(MAX_BALLOTS_PER_IP);
+    expect(fulfilled).toHaveLength(MAX_VOTES_PER_IP);
     expect(rejected).toHaveLength(3);
     for (const item of rejected) {
-      expect(item.reason).toBeInstanceOf(BallotError);
-      expect((item.reason as BallotError).code).toBe("IP_LIMIT_REACHED");
+      expect(item.reason).toBeInstanceOf(VoteError);
+      expect((item.reason as VoteError).code).toBe("IP_LIMIT_REACHED");
     }
 
     const stored = await ctx.db
       .select()
-      .from(ballots)
-      .where(eq(ballots.eventId, event.id));
-    expect(stored).toHaveLength(MAX_BALLOTS_PER_IP);
+      .from(votes)
+      .where(eq(votes.eventId, event.id));
+    expect(stored).toHaveLength(MAX_VOTES_PER_IP);
   });
 
-  it("enforces unique (ballotId, titleId) and cascades deletions from events", async () => {
+  it("enforces unique (voteId, titleId) and cascades deletions from events", async () => {
     const { event, king, mrPopular, queen, bob, alice } = await seedOpenEvent();
 
-    const submitted = await submitBallot(
+    const submitted = await submitVote(
       { db: ctx.db, now: FIXED_NOW, clientIp: "203.0.113.80" },
       {
         eventId: event.id,
@@ -523,7 +519,7 @@ describe("submitBallot", () => {
     // Direct DB unique constraint check
     await expect(
       ctx.db.insert(titleChoices).values({
-        ballotId: submitted.ballotId,
+        voteId: submitted.voteId,
         eventId: event.id,
         titleId: king.id,
         candidateId: bob.id,
@@ -534,7 +530,7 @@ describe("submitBallot", () => {
     await ctx.db.delete(events).where(eq(events.id, event.id));
 
     expect(
-      await ctx.db.select().from(ballots).where(eq(ballots.eventId, event.id)),
+      await ctx.db.select().from(votes).where(eq(votes.eventId, event.id)),
     ).toHaveLength(0);
     expect(
       await ctx.db

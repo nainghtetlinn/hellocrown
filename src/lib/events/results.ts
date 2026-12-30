@@ -1,6 +1,6 @@
 import { asc, count, eq } from "drizzle-orm";
 import type { Database } from "@/db";
-import { ballots, candidates, events, titleChoices, titles } from "@/db/schema";
+import { candidates, events, titleChoices, titles, votes } from "@/db/schema";
 import { requireAdmin, type SessionInfo } from "@/lib/auth/admin-guard";
 import type { Gender } from "@/lib/titles/constants";
 import { normalizeUuid } from "@/lib/uuid";
@@ -29,13 +29,13 @@ export type TitleTally = {
   name: string;
   gender: Gender;
   sortOrder: number;
-  totalVotes: number;
+  totalTitleChoices: number;
   candidates: CandidateTally[];
 };
 
 export type AdminEventResults = {
   eventId: string;
-  totalBallots: number;
+  totalVotes: number;
   titles: TitleTally[];
 };
 
@@ -97,12 +97,12 @@ export async function getEventResults(
     throw new EventError("NOT_FOUND", "Event not found");
   }
 
-  const [ballotCountRows, titleRows, candidateRows, tallyRows] =
+  const [voteCountRows, titleRows, candidateRows, tallyRows] =
     await Promise.all([
       deps.db
-        .select({ totalBallots: count(ballots.id) })
-        .from(ballots)
-        .where(eq(ballots.eventId, eventRow.id)),
+        .select({ totalVotes: count(votes.id) })
+        .from(votes)
+        .where(eq(votes.eventId, eventRow.id)),
       deps.db
         .select({
           id: titles.id,
@@ -158,21 +158,24 @@ export async function getEventResults(
     }));
 
     const ranked = rankTitleCandidates(entries);
-    const totalVotes = ranked.reduce((sum, entry) => sum + entry.voteCount, 0);
+    const totalTitleChoices = ranked.reduce(
+      (sum, entry) => sum + entry.voteCount,
+      0,
+    );
 
     return {
       titleId: title.id,
       name: title.name,
       gender: title.gender,
       sortOrder: title.sortOrder,
-      totalVotes,
+      totalTitleChoices,
       candidates: ranked,
     };
   });
 
   return {
     eventId: eventRow.id,
-    totalBallots: Number(ballotCountRows[0]?.totalBallots ?? 0),
+    totalVotes: Number(voteCountRows[0]?.totalVotes ?? 0),
     titles: titleTallies,
   };
 }

@@ -68,7 +68,7 @@ describe("FeaturedEventView", () => {
     expect(html).not.toContain("submit");
   });
 
-  it("renders ballot selection form with sticky progress indicator and disabled Submit button when open and not voted", () => {
+  it("renders vote selection form with sticky progress indicator and disabled Submit button when open and not voted", () => {
     const html = render({
       ...BASE_EVENT,
       status: "open",
@@ -81,12 +81,12 @@ describe("FeaturedEventView", () => {
     expect(html).toContain("Bob");
     expect(html).toContain('type="radio"');
     expect(html).toContain("0 / 1 title selected");
-    expect(html).toContain("Submit Ballot");
+    expect(html).toContain("Submit Vote");
     expect(html).toContain('disabled=""');
     expect(html).not.toContain("Preview only");
     expect(text).not.toMatch(/remaining/i);
     expect(text).not.toMatch(/network/i);
-    expect(text).not.toMatch(/\b3\b.*ballot/i);
+    expect(text).not.toMatch(/\b3\b.*vote/i);
     expect(text).not.toMatch(/\bip\b/i);
   });
 
@@ -103,7 +103,7 @@ describe("FeaturedEventView", () => {
     expect(html).toContain("Thank you, you&#x27;ve already voted");
     expect(html).not.toContain("<form");
     expect(html).not.toContain('type="radio"');
-    expect(html).not.toContain("Submit Ballot");
+    expect(html).not.toContain("Submit Vote");
     expect(text).not.toMatch(/remaining/i);
     expect(text).not.toMatch(/\bip\b/i);
     expect(text).not.toMatch(/network/i);
@@ -119,7 +119,7 @@ describe("FeaturedEventView", () => {
     expect(html).toContain("Voting is open now.");
     expect(html).not.toContain("Voting closes in");
     expect(html).toContain("King");
-    expect(html).toContain("Submit Ballot");
+    expect(html).toContain("Submit Vote");
   });
 
   it("renders non-voting states without Candidate cards for draft and closed", () => {

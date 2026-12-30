@@ -83,9 +83,9 @@ function EventCard({ event }: { event: AdminEventSummary }) {
         </span>
         <span>
           <strong className="font-semibold text-foreground">
-            {event.ballotCount}
+            {event.voteCount}
           </strong>{" "}
-          {plural(event.ballotCount, "vote", "votes")}
+          {plural(event.voteCount, "vote", "votes")}
         </span>
       </div>
 
@@ -145,10 +145,10 @@ function FeaturedSpotlightCard({ event }: { event: AdminEventSummary }) {
           </div>
           <div className="flex flex-col md:items-end">
             <strong className="text-2xl font-semibold leading-tight tracking-tight">
-              {event.ballotCount}
+              {event.voteCount}
             </strong>
             <span className="text-xs text-muted-foreground">
-              {plural(event.ballotCount, "vote", "votes")}
+              {plural(event.voteCount, "vote", "votes")}
             </span>
           </div>
         </div>

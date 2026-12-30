@@ -76,10 +76,10 @@ export function ResultsPanel({
               Vote(s)
             </span>
             <span
-              data-testid="total-ballots"
+              data-testid="total-votes"
               className="text-xl font-semibold tabular-nums leading-none"
             >
-              {results.totalBallots}
+              {results.totalVotes}
             </span>
           </div>
 
@@ -135,7 +135,7 @@ export function ResultsPanel({
                     <GenderBadge gender={title.gender} />
                   </div>
                   <span className="text-xs font-medium tabular-nums text-muted-foreground">
-                    {title.totalVotes} vote(s)
+                    {title.totalTitleChoices} vote(s)
                   </span>
                 </div>
 
@@ -147,9 +147,10 @@ export function ResultsPanel({
                   <ol className="flex flex-col gap-2">
                     {title.candidates.map((candidate) => {
                       const sharePercent =
-                        title.totalVotes > 0
+                        title.totalTitleChoices > 0
                           ? Math.round(
-                              (candidate.voteCount / title.totalVotes) * 100,
+                              (candidate.voteCount / title.totalTitleChoices) *
+                                100,
                             )
                           : 0;
                       const isLeading =

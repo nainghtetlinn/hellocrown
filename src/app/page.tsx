@@ -6,8 +6,8 @@ import {
   type SerializedFeaturedEvent,
 } from "@/components/featured-event-view";
 import { getDb } from "@/db";
-import { getVotedCookieName } from "@/lib/ballots/cookie";
 import { getFeaturedEventPublicView } from "@/lib/events/service";
+import { getVotedCookieName } from "@/lib/votes/cookie";
 
 async function FeaturedEventContent() {
   await connection();

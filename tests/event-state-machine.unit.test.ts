@@ -154,7 +154,7 @@ describe("resolveEventStatus", () => {
 });
 
 describe("isRosterLocked", () => {
-  it("is unlocked for a draft or scheduled event with no ballots and never opened", () => {
+  it("is unlocked for a draft or scheduled event with no votes and never opened", () => {
     expect(
       isRosterLocked(
         {
@@ -162,7 +162,7 @@ describe("isRosterLocked", () => {
           endsAt: null,
           manualState: null,
           hasOpenedVoting: false,
-          ballotCount: 0,
+          voteCount: 0,
         },
         T_DURING,
       ),
@@ -175,14 +175,14 @@ describe("isRosterLocked", () => {
           endsAt: T_END,
           manualState: null,
           hasOpenedVoting: false,
-          ballotCount: 0,
+          voteCount: 0,
         },
         T_BEFORE,
       ),
     ).toBe(false);
   });
 
-  it("is unlocked when manually closed before startsAt with no ballots and never opened", () => {
+  it("is unlocked when manually closed before startsAt with no votes and never opened", () => {
     expect(
       isRosterLocked(
         {
@@ -190,14 +190,14 @@ describe("isRosterLocked", () => {
           endsAt: T_END,
           manualState: "closed",
           hasOpenedVoting: false,
-          ballotCount: 0,
+          voteCount: 0,
         },
         T_BEFORE,
       ),
     ).toBe(false);
   });
 
-  it("is unlocked when manually closed after startsAt if voting never opened and there are no ballots", () => {
+  it("is unlocked when manually closed after startsAt if voting never opened and there are no votes", () => {
     expect(
       isRosterLocked(
         {
@@ -205,14 +205,14 @@ describe("isRosterLocked", () => {
           endsAt: T_END,
           manualState: "closed",
           hasOpenedVoting: false,
-          ballotCount: 0,
+          voteCount: 0,
         },
         T_DURING,
       ),
     ).toBe(false);
   });
 
-  it("locks once hasOpenedVoting is true even if manually closed with zero ballots", () => {
+  it("locks once hasOpenedVoting is true even if manually closed with zero votes", () => {
     expect(
       isRosterLocked(
         {
@@ -220,7 +220,7 @@ describe("isRosterLocked", () => {
           endsAt: null,
           manualState: "closed",
           hasOpenedVoting: true,
-          ballotCount: 0,
+          voteCount: 0,
         },
         T_BEFORE,
       ),
@@ -235,14 +235,14 @@ describe("isRosterLocked", () => {
           endsAt: T_END,
           manualState: "open",
           hasOpenedVoting: false,
-          ballotCount: 0,
+          voteCount: 0,
         },
         T_BEFORE,
       ),
     ).toBe(true);
   });
 
-  it("locks when ballotCount is greater than zero", () => {
+  it("locks when voteCount is greater than zero", () => {
     expect(
       isRosterLocked(
         {
@@ -250,7 +250,7 @@ describe("isRosterLocked", () => {
           endsAt: null,
           manualState: null,
           hasOpenedVoting: false,
-          ballotCount: 1,
+          voteCount: 1,
         },
         T_BEFORE,
       ),
@@ -265,7 +265,7 @@ describe("isRosterLocked", () => {
           endsAt: T_END,
           manualState: null,
           hasOpenedVoting: false,
-          ballotCount: 0,
+          voteCount: 0,
         },
         T_START,
       ),
@@ -278,7 +278,7 @@ describe("isRosterLocked", () => {
           endsAt: T_END,
           manualState: null,
           hasOpenedVoting: false,
-          ballotCount: 0,
+          voteCount: 0,
         },
         T_AFTER,
       ),
@@ -291,7 +291,7 @@ describe("isRosterLocked", () => {
           endsAt: T_END,
           manualState: "open",
           hasOpenedVoting: false,
-          ballotCount: 0,
+          voteCount: 0,
         },
         T_AFTER,
       ),

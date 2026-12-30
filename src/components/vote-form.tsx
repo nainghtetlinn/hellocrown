@@ -4,7 +4,7 @@ import { cn } from "cn";
 import { AlertCircle, Check, CheckCircle2, Loader2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { type FormEvent, useState, useTransition } from "react";
-import { submitBallotAction } from "@/app/actions";
+import { submitVoteAction } from "@/app/actions";
 import { CandidatePhoto } from "@/components/candidate-photo";
 import { GenderBadge } from "@/components/gender-badge";
 import { Button } from "@/components/ui/button";
@@ -23,13 +23,13 @@ export function AlreadyVotedPanel({ eventName }: { eventName: string }) {
         Thank you, you&apos;ve already voted
       </h2>
       <p className="text-sm text-muted-foreground">
-        Your ballot for {eventName} has been recorded.
+        Your vote for {eventName} has been recorded.
       </p>
     </section>
   );
 }
 
-export function BallotForm({
+export function VoteForm({
   eventId,
   eventName,
   titles,
@@ -75,7 +75,7 @@ export function BallotForm({
     }));
 
     startTransition(async () => {
-      const result = await submitBallotAction({ eventId, choices });
+      const result = await submitVoteAction({ eventId, choices });
 
       if (result.ok || result.code === "ALREADY_VOTED") {
         setSubmitted(true);
@@ -230,7 +230,7 @@ export function BallotForm({
 
             <div
               role="progressbar"
-              aria-label="Ballot selection progress"
+              aria-label="Vote selection progress"
               aria-valuenow={selectedCount}
               aria-valuemin={0}
               aria-valuemax={totalTitles}
@@ -255,7 +255,7 @@ export function BallotForm({
                 Submitting…
               </>
             ) : (
-              "Submit Ballot"
+              "Submit Vote"
             )}
           </Button>
         </div>

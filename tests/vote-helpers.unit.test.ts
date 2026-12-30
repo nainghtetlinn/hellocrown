@@ -3,8 +3,8 @@ import {
   buildVotedCookie,
   getVotedCookieName,
   VOTED_COOKIE_MAX_AGE_SECONDS,
-} from "@/lib/ballots/cookie";
-import { extractClientIp } from "@/lib/ballots/ip";
+} from "@/lib/votes/cookie";
+import { extractClientIp } from "@/lib/votes/ip";
 
 describe("extractClientIp", () => {
   it("extracts the first hop from x-forwarded-for and trims whitespace", () => {

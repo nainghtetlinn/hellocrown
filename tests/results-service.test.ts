@@ -1,7 +1,6 @@
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { AuthError } from "@/lib/auth/admin-guard";
-import { submitBallot } from "@/lib/ballots/service";
 import { getEventResults } from "@/lib/events/results";
 import {
   EventError,
@@ -9,6 +8,7 @@ import {
   getFeaturedEventPublicView,
   listEvents,
 } from "@/lib/events/service";
+import { submitVote } from "@/lib/votes/service";
 import {
   adminSession,
   createTestContext,
@@ -119,8 +119,8 @@ describe("getEventResults", () => {
     const alice = fixture.candidates.find((c) => c.name === "Alice")!;
     const eve = fixture.candidates.find((c) => c.name === "Eve")!;
 
-    // Ballot in another event must never affect this event's tallies.
-    await submitBallot(
+    // Vote in another event must never affect this event's tallies.
+    await submitVote(
       { db: ctx.db, now: FIXED_NOW, clientIp: "198.51.100.1" },
       {
         eventId: otherEvent.event.id,
@@ -133,22 +133,22 @@ describe("getEventResults", () => {
       },
     );
 
-    const ballotsToSubmit = [
+    const votesToSubmit = [
       { ip: "203.0.113.1", king: bob.id, mrPop: charlie.id, queen: alice.id },
       { ip: "203.0.113.2", king: bob.id, mrPop: charlie.id, queen: alice.id },
       { ip: "203.0.113.3", king: bob.id, mrPop: charlie.id, queen: eve.id },
       { ip: "203.0.113.4", king: charlie.id, mrPop: bob.id, queen: eve.id },
     ];
 
-    for (const ballot of ballotsToSubmit) {
-      await submitBallot(
-        { db: ctx.db, now: FIXED_NOW, clientIp: ballot.ip },
+    for (const vote of votesToSubmit) {
+      await submitVote(
+        { db: ctx.db, now: FIXED_NOW, clientIp: vote.ip },
         {
           eventId: fixture.event.id,
           choices: [
-            { titleId: king.id, candidateId: ballot.king },
-            { titleId: mrPopular.id, candidateId: ballot.mrPop },
-            { titleId: queen.id, candidateId: ballot.queen },
+            { titleId: king.id, candidateId: vote.king },
+            { titleId: mrPopular.id, candidateId: vote.mrPop },
+            { titleId: queen.id, candidateId: vote.queen },
           ],
         },
       );
@@ -160,14 +160,14 @@ describe("getEventResults", () => {
     );
 
     expect(results.eventId).toBe(fixture.event.id);
-    expect(results.totalBallots).toBe(4);
+    expect(results.totalVotes).toBe(4);
     expect(results.titles.map((t) => t.name)).toEqual([
       "King",
       "Mr. Popular",
       "Queen",
     ]);
 
-    expect(results.titles[0].totalVotes).toBe(4);
+    expect(results.titles[0].totalTitleChoices).toBe(4);
     expect(
       results.titles[0].candidates.map((c) => ({
         id: c.candidateId,
@@ -181,7 +181,7 @@ describe("getEventResults", () => {
       { id: dave.id, voteCount: 0, rank: 3, isTied: false },
     ]);
 
-    expect(results.titles[1].totalVotes).toBe(4);
+    expect(results.titles[1].totalTitleChoices).toBe(4);
     expect(
       results.titles[1].candidates.map((c) => ({
         id: c.candidateId,
@@ -195,7 +195,7 @@ describe("getEventResults", () => {
       { id: dave.id, voteCount: 0, rank: 3, isTied: false },
     ]);
 
-    expect(results.titles[2].totalVotes).toBe(4);
+    expect(results.titles[2].totalTitleChoices).toBe(4);
     expect(
       results.titles[2].candidates.map((c) => ({
         id: c.candidateId,
@@ -208,7 +208,7 @@ describe("getEventResults", () => {
       { id: eve.id, voteCount: 2, rank: 1, isTied: true },
     ]);
 
-    // Admin event list and detail also reflect accurate ballotCount.
+    // Admin event list and detail also reflect accurate voteCount.
     const [summaryById, listed] = await Promise.all([
       getEventById(
         { db: ctx.db, session: adminSession(), now: FIXED_NOW },
@@ -216,12 +216,12 @@ describe("getEventResults", () => {
       ),
       listEvents({ db: ctx.db, session: adminSession(), now: FIXED_NOW }),
     ]);
-    expect(summaryById.ballotCount).toBe(4);
+    expect(summaryById.voteCount).toBe(4);
     expect(
-      listed.find((event) => event.id === fixture.event.id)?.ballotCount,
+      listed.find((event) => event.id === fixture.event.id)?.voteCount,
     ).toBe(4);
     expect(
-      listed.find((event) => event.id === otherEvent.event.id)?.ballotCount,
+      listed.find((event) => event.id === otherEvent.event.id)?.voteCount,
     ).toBe(1);
 
     // Public view remains strictly free of counts, rankings, or IP data.
@@ -257,7 +257,7 @@ describe("getEventResults", () => {
     }
   });
 
-  it("uses competition ranking (1, 2, 2, 4) for mid-table ties and shows zero votes before any ballot is cast", async () => {
+  it("uses competition ranking (1, 2, 2, 4) for mid-table ties and shows zero votes before any vote is cast", async () => {
     const fixture = await seedEventFixture(ctx.db, {
       name: "Tie Ranking Event",
       manualState: "open",
@@ -280,8 +280,8 @@ describe("getEventResults", () => {
       { eventId: fixture.event.id },
     );
 
-    expect(initial.totalBallots).toBe(0);
-    expect(initial.titles[0].totalVotes).toBe(0);
+    expect(initial.totalVotes).toBe(0);
+    expect(initial.titles[0].totalTitleChoices).toBe(0);
     expect(
       initial.titles[0].candidates.map((c) => ({
         name: c.name,
@@ -297,7 +297,7 @@ describe("getEventResults", () => {
     ]);
     // Title with zero eligible candidates renders empty.
     expect(initial.titles[1].candidates).toEqual([]);
-    expect(initial.titles[1].totalVotes).toBe(0);
+    expect(initial.titles[1].totalTitleChoices).toBe(0);
 
     const king = fixture.titles[0];
     const [aaron, ben, carl] = fixture.candidates;
@@ -309,7 +309,7 @@ describe("getEventResults", () => {
       ["203.0.113.13", ben.id],
       ["203.0.113.14", carl.id],
     ] as const) {
-      await submitBallot(
+      await submitVote(
         { db: ctx.db, now: FIXED_NOW, clientIp: ip },
         {
           eventId: fixture.event.id,
@@ -323,7 +323,7 @@ describe("getEventResults", () => {
       { eventId: fixture.event.id },
     );
 
-    expect(updated.totalBallots).toBe(5);
+    expect(updated.totalVotes).toBe(5);
     expect(
       updated.titles[0].candidates.map((c) => ({
         name: c.name,

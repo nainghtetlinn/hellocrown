@@ -119,7 +119,7 @@ describe("events service", () => {
     expect(draft.isRosterLocked).toBe(false);
     expect(draft.hasOpenedVoting).toBe(false);
     expect(draft.candidateCount).toBe(0);
-    expect(draft.ballotCount).toBe(0);
+    expect(draft.voteCount).toBe(0);
 
     const scheduled = await createEvent(
       { ...deps, now: new Date("2026-12-01T12:01:00.000Z") },
@@ -215,7 +215,7 @@ describe("events service", () => {
       serverNow: FIXED_NOW,
       titles: [],
     });
-    expect(publicView).not.toHaveProperty("ballotCount");
+    expect(publicView).not.toHaveProperty("voteCount");
     expect(publicView).not.toHaveProperty("hasOpenedVoting");
 
     // Partial unique index directly rejects a second featured row at the DB level

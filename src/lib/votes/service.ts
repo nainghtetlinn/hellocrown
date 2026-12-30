@@ -1,55 +1,55 @@
 import { and, count, eq, sql } from "drizzle-orm";
 import type { Database } from "@/db";
-import { ballots, candidates, events, titleChoices, titles } from "@/db/schema";
+import { candidates, events, titleChoices, titles, votes } from "@/db/schema";
 import { resolveEventStatus } from "@/lib/events/state-machine";
 import type { Gender } from "@/lib/titles/constants";
 import { normalizeUuid as parseUuid } from "@/lib/uuid";
 import { buildVotedCookie, type VotedCookie } from "./cookie";
 import { UNKNOWN_CLIENT_IP } from "./ip";
 
-export const MAX_BALLOTS_PER_IP = 3;
+export const MAX_VOTES_PER_IP = 3;
 
-export type BallotChoiceInput = {
+export type VoteChoiceInput = {
   titleId: string;
   candidateId: string;
 };
 
-export type SubmitBallotInput = {
+export type SubmitVoteInput = {
   eventId: string;
-  choices: BallotChoiceInput[];
+  choices: VoteChoiceInput[];
 };
 
-export type SubmitBallotDeps = {
+export type SubmitVoteDeps = {
   db: Database;
   now?: Date;
   clientIp: string;
   hasVotedCookie?: boolean;
 };
 
-export type SubmitBallotResult = {
-  ballotId: string;
+export type SubmitVoteResult = {
+  voteId: string;
   eventId: string;
   submittedAt: Date;
   votedCookie: VotedCookie;
 };
 
-export type BallotErrorCode =
+export type VoteErrorCode =
   | "ALREADY_VOTED"
   | "VOTING_CLOSED"
   | "IP_LIMIT_REACHED"
-  | "INCOMPLETE_BALLOT"
+  | "INCOMPLETE_VOTE"
   | "DUPLICATE_TITLE"
   | "INVALID_CHOICE"
   | "NOT_FOUND"
   | "VALIDATION_ERROR";
 
-export class BallotError extends Error {
-  readonly code: BallotErrorCode;
+export class VoteError extends Error {
+  readonly code: VoteErrorCode;
   readonly status: 400 | 404 | 409 | 429;
 
-  constructor(code: BallotErrorCode, message: string) {
+  constructor(code: VoteErrorCode, message: string) {
     super(message);
-    this.name = "BallotError";
+    this.name = "VoteError";
     this.code = code;
     this.status =
       code === "NOT_FOUND"
@@ -69,22 +69,22 @@ function normalizeVoterIp(rawIp: string): string {
 
 function normalizeUuid(
   id: unknown,
-  code: BallotErrorCode,
+  code: VoteErrorCode,
   message: string,
 ): string {
   const normalized = parseUuid(id);
   if (!normalized) {
-    throw new BallotError(code, message);
+    throw new VoteError(code, message);
   }
   return normalized;
 }
 
-export async function submitBallot(
-  deps: SubmitBallotDeps,
-  input: SubmitBallotInput,
-): Promise<SubmitBallotResult> {
+export async function submitVote(
+  deps: SubmitVoteDeps,
+  input: SubmitVoteInput,
+): Promise<SubmitVoteResult> {
   if (deps.hasVotedCookie) {
-    throw new BallotError(
+    throw new VoteError(
       "ALREADY_VOTED",
       "Thank you, you've already voted in this event.",
     );
@@ -93,17 +93,17 @@ export async function submitBallot(
   const eventId = normalizeUuid(input.eventId, "NOT_FOUND", "Event not found");
 
   if (!Array.isArray(input.choices)) {
-    throw new BallotError(
+    throw new VoteError(
       "VALIDATION_ERROR",
-      "Ballot choices must be provided as a list.",
+      "Vote choices must be provided as a list.",
     );
   }
 
   const seenTitleIds = new Set<string>();
-  const normalizedChoices: BallotChoiceInput[] = [];
+  const normalizedChoices: VoteChoiceInput[] = [];
   for (const choice of input.choices) {
     if (!choice || typeof choice !== "object") {
-      throw new BallotError("INVALID_CHOICE", "Invalid title choice.");
+      throw new VoteError("INVALID_CHOICE", "Invalid title choice.");
     }
     const titleId = normalizeUuid(
       choice.titleId,
@@ -116,7 +116,7 @@ export async function submitBallot(
       "Invalid candidate selection.",
     );
     if (seenTitleIds.has(titleId)) {
-      throw new BallotError(
+      throw new VoteError(
         "DUPLICATE_TITLE",
         "Each title can only have one selected candidate.",
       );
@@ -137,7 +137,7 @@ export async function submitBallot(
       .limit(1);
 
     if (!event) {
-      throw new BallotError("NOT_FOUND", "Event not found");
+      throw new VoteError("NOT_FOUND", "Event not found");
     }
 
     const status = resolveEventStatus(
@@ -150,11 +150,11 @@ export async function submitBallot(
     );
 
     if (status !== "open") {
-      throw new BallotError(
+      throw new VoteError(
         "VOTING_CLOSED",
         status === "scheduled"
           ? "Voting has not opened yet for this event."
-          : "Voting is closed and no longer accepting ballots.",
+          : "Voting is closed and no longer accepting votes.",
       );
     }
 
@@ -192,7 +192,7 @@ export async function submitBallot(
     );
 
     if (votableTitles.length === 0) {
-      throw new BallotError(
+      throw new VoteError(
         "VALIDATION_ERROR",
         "No titles with eligible candidates are available for voting.",
       );
@@ -201,7 +201,7 @@ export async function submitBallot(
     for (const choice of normalizedChoices) {
       const title = titleById.get(choice.titleId);
       if (!title) {
-        throw new BallotError(
+        throw new VoteError(
           "INVALID_CHOICE",
           "One or more selected titles do not belong to this event.",
         );
@@ -209,14 +209,14 @@ export async function submitBallot(
 
       const candidate = candidateById.get(choice.candidateId);
       if (!candidate) {
-        throw new BallotError(
+        throw new VoteError(
           "INVALID_CHOICE",
           "One or more selected candidates do not belong to this event.",
         );
       }
 
       if (candidate.gender !== title.gender) {
-        throw new BallotError(
+        throw new VoteError(
           "INVALID_CHOICE",
           `Selected candidate is not eligible for "${title.name}".`,
         );
@@ -227,31 +227,31 @@ export async function submitBallot(
       (title) => !seenTitleIds.has(title.id),
     );
     if (missingTitles.length > 0) {
-      throw new BallotError(
-        "INCOMPLETE_BALLOT",
+      throw new VoteError(
+        "INCOMPLETE_VOTE",
         "Please select a candidate for every available title before submitting.",
       );
     }
 
-    const lockKey = `hellocrown:ballot:${event.id}:${voterIp}`;
+    const lockKey = `hellocrown:vote:${event.id}:${voterIp}`;
     await tx.execute(
       sql`SELECT pg_advisory_xact_lock(hashtextextended(${lockKey}, 0))`,
     );
 
     const [ipCountRow] = await tx
-      .select({ ballotCount: count(ballots.id) })
-      .from(ballots)
-      .where(and(eq(ballots.eventId, event.id), eq(ballots.voterIp, voterIp)));
+      .select({ voteCount: count(votes.id) })
+      .from(votes)
+      .where(and(eq(votes.eventId, event.id), eq(votes.voterIp, voterIp)));
 
-    if (Number(ipCountRow?.ballotCount ?? 0) >= MAX_BALLOTS_PER_IP) {
-      throw new BallotError(
+    if (Number(ipCountRow?.voteCount ?? 0) >= MAX_VOTES_PER_IP) {
+      throw new VoteError(
         "IP_LIMIT_REACHED",
         "This network has reached the voting limit for this event.",
       );
     }
 
-    const [insertedBallot] = await tx
-      .insert(ballots)
+    const [insertedVote] = await tx
+      .insert(votes)
       .values({
         eventId: event.id,
         voterIp,
@@ -261,7 +261,7 @@ export async function submitBallot(
 
     await tx.insert(titleChoices).values(
       normalizedChoices.map((choice) => ({
-        ballotId: insertedBallot.id,
+        voteId: insertedVote.id,
         eventId: event.id,
         titleId: choice.titleId,
         candidateId: choice.candidateId,
@@ -275,11 +275,11 @@ export async function submitBallot(
         .where(eq(events.id, event.id));
     }
 
-    return insertedBallot;
+    return insertedVote;
   });
 
   return {
-    ballotId: saved.id,
+    voteId: saved.id,
     eventId: saved.eventId,
     submittedAt: saved.submittedAt,
     votedCookie: buildVotedCookie(saved.eventId),
