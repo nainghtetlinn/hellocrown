@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import {
   computeClockOffsetMs,
   formatCountdown,
+  formatEventDateTime,
   getRemainingMs,
+  getVotingTimingLabel,
   validateFutureEndTimeInput,
 } from "@/lib/events/datetime";
 
@@ -77,5 +79,35 @@ describe("validateFutureEndTimeInput", () => {
         now,
       ),
     ).toBe("End time must be in the future.");
+  });
+});
+
+describe("getVotingTimingLabel", () => {
+  const now = new Date("2026-12-01T12:00:00.000Z");
+  const futureEnd = new Date("2026-12-01T15:00:00.000Z");
+  const pastEnd = new Date("2026-12-01T11:00:00.000Z");
+
+  it("formats concise timing copy for open and closed Events", () => {
+    expect(getVotingTimingLabel({ isOpen: true, endsAt: futureEnd }, now)).toBe(
+      `Closes ${formatEventDateTime(futureEnd.toISOString())}`,
+    );
+    expect(getVotingTimingLabel({ isOpen: true, endsAt: null }, now)).toBe(
+      "Ends manually",
+    );
+    expect(getVotingTimingLabel({ isOpen: true, endsAt: pastEnd }, now)).toBe(
+      `Ended ${formatEventDateTime(pastEnd.toISOString())}`,
+    );
+    expect(getVotingTimingLabel({ isOpen: true, endsAt: now }, now)).toBe(
+      `Ended ${formatEventDateTime(now.toISOString())}`,
+    );
+    expect(getVotingTimingLabel({ isOpen: false, endsAt: pastEnd }, now)).toBe(
+      `Ended ${formatEventDateTime(pastEnd.toISOString())}`,
+    );
+    expect(
+      getVotingTimingLabel({ isOpen: false, endsAt: null }, now),
+    ).toBeNull();
+    expect(
+      getVotingTimingLabel({ isOpen: false, endsAt: futureEnd }, now),
+    ).toBeNull();
   });
 });

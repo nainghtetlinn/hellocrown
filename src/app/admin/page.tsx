@@ -25,6 +25,27 @@ function plural(count: number, singular: string, pluralForm: string): string {
   return count === 1 ? singular : pluralForm;
 }
 
+function VotingTimingLabel({ label }: { label: string | null }) {
+  if (!label) return null;
+  return (
+    <span
+      className="inline-flex items-center gap-1.5 text-xs text-muted-foreground"
+      suppressHydrationWarning
+    >
+      <CalendarClock className="size-3.5 shrink-0" aria-hidden="true" />
+      <span>{label}</span>
+    </span>
+  );
+}
+
+function getCardVotingMeta(event: AdminEventSummary, serverNow: Date) {
+  const windowInput = { isOpen: event.isOpen, endsAt: event.endsAt };
+  return {
+    votingStatus: resolveVotingStatus(windowInput, serverNow),
+    timingLabel: getVotingTimingLabel(windowInput, serverNow),
+  };
+}
+
 function EventCard({
   event,
   serverNow,
@@ -32,9 +53,7 @@ function EventCard({
   event: AdminEventSummary;
   serverNow: Date;
 }) {
-  const windowInput = { isOpen: event.isOpen, endsAt: event.endsAt };
-  const votingStatus = resolveVotingStatus(windowInput, serverNow);
-  const timingLabel = getVotingTimingLabel(windowInput, serverNow);
+  const { votingStatus, timingLabel } = getCardVotingMeta(event, serverNow);
 
   return (
     <article
@@ -56,15 +75,7 @@ function EventCard({
 
       <h2 className="text-base font-semibold tracking-tight">{event.name}</h2>
 
-      {timingLabel ? (
-        <span
-          className="inline-flex items-center gap-1 text-xs text-muted-foreground"
-          suppressHydrationWarning
-        >
-          <CalendarClock className="size-3.5 shrink-0" aria-hidden="true" />
-          <span>{timingLabel}</span>
-        </span>
-      ) : null}
+      <VotingTimingLabel label={timingLabel} />
 
       <div className="flex flex-wrap gap-x-3.5 gap-y-1 text-xs tabular-nums text-muted-foreground">
         <span>
@@ -107,9 +118,7 @@ function FeaturedSpotlightCard({
   event: AdminEventSummary;
   serverNow: Date;
 }) {
-  const windowInput = { isOpen: event.isOpen, endsAt: event.endsAt };
-  const votingStatus = resolveVotingStatus(windowInput, serverNow);
-  const timingLabel = getVotingTimingLabel(windowInput, serverNow);
+  const { votingStatus, timingLabel } = getCardVotingMeta(event, serverNow);
 
   return (
     <article className="grid gap-6 rounded-[22px] border border-primary/30 bg-gradient-to-br from-primary/10 via-card to-card p-6 text-card-foreground shadow-sm sm:p-7 md:grid-cols-[1.3fr_auto] md:items-center">
@@ -124,15 +133,7 @@ function FeaturedSpotlightCard({
 
         <h2 className="text-2xl font-semibold tracking-tight">{event.name}</h2>
 
-        {timingLabel ? (
-          <span
-            className="inline-flex items-center gap-1.5 text-xs text-muted-foreground"
-            suppressHydrationWarning
-          >
-            <CalendarClock className="size-3.5 shrink-0" aria-hidden="true" />
-            <span>{timingLabel}</span>
-          </span>
-        ) : null}
+        <VotingTimingLabel label={timingLabel} />
       </div>
 
       <div className="flex flex-col gap-4 md:items-end">
