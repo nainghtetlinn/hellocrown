@@ -50,6 +50,27 @@ export function validateScheduleWindowInputs(
   return null;
 }
 
+export function validateFutureEndTimeInput(
+  endsInput: string,
+  endsIso: string | null,
+  now: Date = new Date(),
+): string | null {
+  if (!endsInput.trim() && endsIso === null) {
+    return null;
+  }
+  if (endsIso === null) {
+    return "End time must be a valid date.";
+  }
+  const parsed = new Date(endsIso);
+  if (Number.isNaN(parsed.getTime())) {
+    return "End time must be a valid date.";
+  }
+  if (parsed <= now) {
+    return "End time must be in the future.";
+  }
+  return null;
+}
+
 export function computeClockOffsetMs(
   serverNowIso: string,
   clientNowMs: number,

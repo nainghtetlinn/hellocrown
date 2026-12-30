@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { isRosterLocked, resolveEventStatus } from "@/lib/events/state-machine";
+import {
+  isRosterLocked,
+  isVotingRosterLocked,
+  resolveEventStatus,
+  resolveVotingStatus,
+} from "@/lib/events/state-machine";
 
 const t = (iso: string) => new Date(iso);
 
@@ -264,5 +269,66 @@ describe("isRosterLocked", () => {
         T_DURING,
       ),
     ).toBe(true);
+  });
+});
+
+describe("resolveVotingStatus (two-state lifecycle)", () => {
+  it("returns open when isOpen is true and endsAt is null", () => {
+    expect(resolveVotingStatus({ isOpen: true, endsAt: null }, T_DURING)).toBe(
+      "open",
+    );
+  });
+
+  it("returns open when isOpen is true and now is strictly before endsAt", () => {
+    expect(resolveVotingStatus({ isOpen: true, endsAt: T_END }, T_DURING)).toBe(
+      "open",
+    );
+  });
+
+  it("returns closed when isOpen is true and now is at or after endsAt", () => {
+    expect(resolveVotingStatus({ isOpen: true, endsAt: T_END }, T_END)).toBe(
+      "closed",
+    );
+    expect(resolveVotingStatus({ isOpen: true, endsAt: T_END }, T_AFTER)).toBe(
+      "closed",
+    );
+  });
+
+  it("returns closed when isOpen is false regardless of endsAt", () => {
+    expect(resolveVotingStatus({ isOpen: false, endsAt: null }, T_DURING)).toBe(
+      "closed",
+    );
+    expect(
+      resolveVotingStatus({ isOpen: false, endsAt: T_END }, T_DURING),
+    ).toBe("closed");
+    expect(resolveVotingStatus({ isOpen: false, endsAt: T_END }, T_END)).toBe(
+      "closed",
+    );
+    expect(resolveVotingStatus({ isOpen: false, endsAt: T_END }, T_AFTER)).toBe(
+      "closed",
+    );
+  });
+});
+
+describe("isVotingRosterLocked (two-state lifecycle)", () => {
+  it("locks roster only when effectively open", () => {
+    expect(isVotingRosterLocked({ isOpen: true, endsAt: null }, T_DURING)).toBe(
+      true,
+    );
+    expect(
+      isVotingRosterLocked({ isOpen: true, endsAt: T_END }, T_DURING),
+    ).toBe(true);
+    expect(isVotingRosterLocked({ isOpen: true, endsAt: T_END }, T_END)).toBe(
+      false,
+    );
+    expect(isVotingRosterLocked({ isOpen: true, endsAt: T_END }, T_AFTER)).toBe(
+      false,
+    );
+    expect(
+      isVotingRosterLocked({ isOpen: false, endsAt: null }, T_DURING),
+    ).toBe(false);
+    expect(
+      isVotingRosterLocked({ isOpen: false, endsAt: T_END }, T_DURING),
+    ).toBe(false);
   });
 });

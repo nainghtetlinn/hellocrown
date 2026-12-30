@@ -24,6 +24,7 @@ export const events = pgTable(
     id: uuid("id").defaultRandom().primaryKey(),
     name: text("name").notNull(),
     isFeatured: boolean("is_featured").notNull().default(false),
+    isOpen: boolean("is_open").notNull().default(false),
     startsAt: timestamp("starts_at", { withTimezone: true }),
     endsAt: timestamp("ends_at", { withTimezone: true }),
     manualState: eventManualStateEnum("manual_state"),

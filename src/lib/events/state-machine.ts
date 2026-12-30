@@ -40,3 +40,27 @@ export function resolveEventStatus(
 export function isRosterLocked(input: EventWindowInput, now: Date): boolean {
   return resolveEventStatus(input, now) === "open";
 }
+
+export type VotingStatus = "open" | "closed";
+
+export type VotingWindowInput = {
+  isOpen: boolean;
+  endsAt: Date | null;
+};
+
+export function resolveVotingStatus(
+  input: VotingWindowInput,
+  now: Date,
+): VotingStatus {
+  if (input.isOpen && (input.endsAt === null || now < input.endsAt)) {
+    return "open";
+  }
+  return "closed";
+}
+
+export function isVotingRosterLocked(
+  input: VotingWindowInput,
+  now: Date,
+): boolean {
+  return resolveVotingStatus(input, now) === "open";
+}
