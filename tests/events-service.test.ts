@@ -614,6 +614,13 @@ describe("events service", () => {
     });
     expect(shortened.endsAt).toEqual(shorterEnd);
 
+    const extendedEnd = new Date("2026-12-01T15:00:00.000Z");
+    const extended = await updateEventEndsAt(deps, {
+      id: created.id,
+      endsAt: extendedEnd,
+    });
+    expect(extended.endsAt).toEqual(extendedEnd);
+
     const cleared = await updateEventEndsAt(deps, {
       id: created.id,
       endsAt: null,

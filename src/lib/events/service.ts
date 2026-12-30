@@ -414,6 +414,55 @@ export async function updateEvent(
   });
 }
 
+async function updateEventVotingState(
+  deps: EventDeps,
+  eventId: string,
+  buildPatch: (
+    existing: EventRow,
+    now: Date,
+  ) => {
+    isOpen: boolean;
+    manualState: Exclude<EventManualState, null>;
+    endsAt: Date | null;
+  },
+): Promise<AdminEventSummary> {
+  requireAdmin(deps.session);
+  const now = deps.now ?? new Date();
+  assertValidEventId(eventId);
+
+  return await deps.db.transaction(async (tx) => {
+    const [existing] = await tx
+      .select()
+      .from(events)
+      .where(eq(events.id, eventId))
+      .for("update")
+      .limit(1);
+
+    if (!existing) {
+      throw new EventError("NOT_FOUND", "Event not found");
+    }
+
+    const patch = buildPatch(existing, now);
+
+    const [updated] = await tx
+      .update(events)
+      .set({
+        isOpen: patch.isOpen,
+        manualState: patch.manualState,
+        endsAt: patch.endsAt,
+        updatedAt: now,
+      })
+      .where(eq(events.id, eventId))
+      .returning();
+
+    if (!updated) {
+      throw new EventError("NOT_FOUND", "Event not found");
+    }
+
+    return toAdminEventSummary(updated, now);
+  });
+}
+
 export async function toggleEventVoting(
   deps: EventDeps,
   input: {
@@ -422,9 +471,6 @@ export async function toggleEventVoting(
   },
 ): Promise<AdminEventSummary> {
   requireAdmin(deps.session);
-  const now = deps.now ?? new Date();
-  assertValidEventId(input.id);
-
   if (input.manualState !== "open" && input.manualState !== "closed") {
     throw new EventError(
       "VALIDATION_ERROR",
@@ -432,40 +478,18 @@ export async function toggleEventVoting(
     );
   }
 
-  return await deps.db.transaction(async (tx) => {
-    const [existing] = await tx
-      .select()
-      .from(events)
-      .where(eq(events.id, input.id))
-      .for("update")
-      .limit(1);
-
-    if (!existing) {
-      throw new EventError("NOT_FOUND", "Event not found");
-    }
-
+  return await updateEventVotingState(deps, input.id, (existing, now) => {
     const isOpening = input.manualState === "open";
     const nextEndsAt =
       isOpening && existing.endsAt !== null && existing.endsAt <= now
         ? null
         : existing.endsAt;
 
-    const [updated] = await tx
-      .update(events)
-      .set({
-        isOpen: isOpening,
-        manualState: input.manualState,
-        endsAt: nextEndsAt,
-        updatedAt: now,
-      })
-      .where(eq(events.id, input.id))
-      .returning();
-
-    if (!updated) {
-      throw new EventError("NOT_FOUND", "Event not found");
-    }
-
-    return toAdminEventSummary(updated, now);
+    return {
+      isOpen: isOpening,
+      manualState: input.manualState,
+      endsAt: nextEndsAt,
+    };
   });
 }
 
@@ -478,38 +502,13 @@ export async function openEventVoting(
 ): Promise<AdminEventSummary> {
   requireAdmin(deps.session);
   const now = deps.now ?? new Date();
-  assertValidEventId(input.id);
   const nextEndsAt = assertValidFutureEndTime(input.endsAt, now);
 
-  return await deps.db.transaction(async (tx) => {
-    const [existing] = await tx
-      .select({ id: events.id })
-      .from(events)
-      .where(eq(events.id, input.id))
-      .for("update")
-      .limit(1);
-
-    if (!existing) {
-      throw new EventError("NOT_FOUND", "Event not found");
-    }
-
-    const [updated] = await tx
-      .update(events)
-      .set({
-        isOpen: true,
-        manualState: "open",
-        endsAt: nextEndsAt,
-        updatedAt: now,
-      })
-      .where(eq(events.id, input.id))
-      .returning();
-
-    if (!updated) {
-      throw new EventError("NOT_FOUND", "Event not found");
-    }
-
-    return toAdminEventSummary(updated, now);
-  });
+  return await updateEventVotingState({ ...deps, now }, input.id, () => ({
+    isOpen: true,
+    manualState: "open",
+    endsAt: nextEndsAt,
+  }));
 }
 
 export async function closeEventVoting(
@@ -518,39 +517,11 @@ export async function closeEventVoting(
     id: string;
   },
 ): Promise<AdminEventSummary> {
-  requireAdmin(deps.session);
-  const now = deps.now ?? new Date();
-  assertValidEventId(input.id);
-
-  return await deps.db.transaction(async (tx) => {
-    const [existing] = await tx
-      .select({ id: events.id })
-      .from(events)
-      .where(eq(events.id, input.id))
-      .for("update")
-      .limit(1);
-
-    if (!existing) {
-      throw new EventError("NOT_FOUND", "Event not found");
-    }
-
-    const [updated] = await tx
-      .update(events)
-      .set({
-        isOpen: false,
-        manualState: "closed",
-        endsAt: null,
-        updatedAt: now,
-      })
-      .where(eq(events.id, input.id))
-      .returning();
-
-    if (!updated) {
-      throw new EventError("NOT_FOUND", "Event not found");
-    }
-
-    return toAdminEventSummary(updated, now);
-  });
+  return await updateEventVotingState(deps, input.id, () => ({
+    isOpen: false,
+    manualState: "closed",
+    endsAt: null,
+  }));
 }
 
 export async function updateEventEndsAt(
@@ -560,22 +531,7 @@ export async function updateEventEndsAt(
     endsAt: Date | null;
   },
 ): Promise<AdminEventSummary> {
-  requireAdmin(deps.session);
-  const now = deps.now ?? new Date();
-  assertValidEventId(input.id);
-
-  return await deps.db.transaction(async (tx) => {
-    const [existing] = await tx
-      .select()
-      .from(events)
-      .where(eq(events.id, input.id))
-      .for("update")
-      .limit(1);
-
-    if (!existing) {
-      throw new EventError("NOT_FOUND", "Event not found");
-    }
-
+  return await updateEventVotingState(deps, input.id, (existing, now) => {
     if (
       resolveVotingStatus(
         { isOpen: existing.isOpen, endsAt: existing.endsAt },
@@ -588,24 +544,11 @@ export async function updateEventEndsAt(
       );
     }
 
-    const nextEndsAt = assertValidFutureEndTime(input.endsAt, now);
-
-    const [updated] = await tx
-      .update(events)
-      .set({
-        isOpen: true,
-        manualState: "open",
-        endsAt: nextEndsAt,
-        updatedAt: now,
-      })
-      .where(eq(events.id, input.id))
-      .returning();
-
-    if (!updated) {
-      throw new EventError("NOT_FOUND", "Event not found");
-    }
-
-    return toAdminEventSummary(updated, now);
+    return {
+      isOpen: true,
+      manualState: "open",
+      endsAt: assertValidFutureEndTime(input.endsAt, now),
+    };
   });
 }
 
