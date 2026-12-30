@@ -159,7 +159,8 @@ describe("FeaturedEventView", () => {
       true,
     );
     const text = html.replace(/<[^>]+>/g, " ");
-    expect(html).toContain("Thank you, you&#x27;ve already voted");
+    expect(html).toContain("Thank you for your vote");
+    expect(html).toContain("has been submitted.");
     expect(html).not.toContain("<form");
     expect(html).not.toContain('type="radio"');
     expect(html).not.toContain("Submit Vote");

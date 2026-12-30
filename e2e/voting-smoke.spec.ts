@@ -80,7 +80,7 @@ async function expectNoRemainingVotesOrTallyUi(page: Page) {
 
 async function expectAlreadyVotedState(page: Page) {
   await expect(
-    page.getByRole("heading", { name: /thank you, you've already voted/i }),
+    page.getByRole("heading", { name: /thank you for your vote/i }),
   ).toBeVisible();
   await expect(page.getByRole("timer")).toHaveCount(0);
   await expectNoRemainingVotesOrTallyUi(page);

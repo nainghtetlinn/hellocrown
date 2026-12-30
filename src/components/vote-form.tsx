@@ -50,10 +50,10 @@ export function AlreadyVotedPanel({ eventName }: { eventName: string }) {
         <CheckCircle2 className="size-6" aria-hidden="true" />
       </div>
       <h2 className="text-xl font-semibold tracking-tight sm:text-2xl">
-        Thank you, you&apos;ve already voted
+        Thank you for your vote
       </h2>
       <p className="text-sm text-muted-foreground">
-        Your vote for {eventName} has been recorded.
+        Your vote for {eventName} has been submitted.
       </p>
     </section>
   );
