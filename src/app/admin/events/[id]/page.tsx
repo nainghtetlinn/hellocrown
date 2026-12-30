@@ -2,10 +2,7 @@ import { ArrowLeft, Lock, ShieldAlert } from "lucide-react";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
-import {
-  EventManualOverrideBadge,
-  EventStatusBadge,
-} from "@/components/event-status-badge";
+import { EventStatusBadge } from "@/components/event-status-badge";
 import { getDb } from "@/db";
 import { isAdminSession } from "@/lib/auth/admin-guard";
 import { getServerSession } from "@/lib/auth/session";
@@ -13,14 +10,15 @@ import { serializeCandidate } from "@/lib/candidates/serialize";
 import { listCandidates } from "@/lib/candidates/service";
 import { getEventResults } from "@/lib/events/results";
 import { EventError, getEventById } from "@/lib/events/service";
+import type { VotingStatus } from "@/lib/events/state-machine";
 import { listTitles } from "@/lib/titles/service";
 import { AdminHeader } from "../../admin-header";
 import { SignOutButton } from "../../sign-out-button";
 import { CandidatesManager } from "./candidates-manager";
 import { EventActions } from "./event-actions";
 import { ResultsPanel } from "./results-panel";
-import { ScheduleControl } from "./schedule-control";
 import { TitlesManager } from "./titles-manager";
+import { VotingControl } from "./voting-control";
 
 async function EventDetailContent({
   params,
@@ -72,6 +70,8 @@ async function EventDetailContent({
 
   const serializedCandidates = eventCandidates.map(serializeCandidate);
   const fetchedAtIso = new Date().toISOString();
+  const votingStatus: VotingStatus =
+    event.status === "open" ? "open" : "closed";
 
   const titleChoiceCountsByTitle: Record<string, number> = {};
   const titleChoiceCountsByCandidate: Record<string, number> = {};
@@ -105,11 +105,7 @@ async function EventDetailContent({
               <h1 className="truncate text-2xl font-semibold tracking-tight">
                 {event.name}
               </h1>
-              <EventStatusBadge status={event.status} />
-              <EventManualOverrideBadge
-                manualState={event.manualState}
-                status={event.status}
-              />
+              <EventStatusBadge status={votingStatus} />
             </div>
 
             <EventActions
@@ -129,20 +125,20 @@ async function EventDetailContent({
                 Titles.
               </p>
               <p className="mt-0.5 text-amber-800/90 dark:text-amber-200/90">
-                Candidates and Titles are locked while voting is open. Toggle
-                voting off below to make changes, then reopen voting when ready.
+                Candidates and Titles are locked while voting is open. Close
+                voting below to make changes, then start voting again when
+                ready.
               </p>
             </div>
           </output>
         ) : null}
 
-        <ScheduleControl
+        <VotingControl
           event={{
             id: event.id,
-            startsAt: event.startsAt ? event.startsAt.toISOString() : null,
             endsAt: event.endsAt ? event.endsAt.toISOString() : null,
-            manualState: event.manualState,
-            status: event.status,
+            status: votingStatus,
+            serverNow: fetchedAtIso,
           }}
         />
 

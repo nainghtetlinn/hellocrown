@@ -5,12 +5,15 @@ import { getDb } from "@/db";
 import { AuthError, requireAdmin } from "@/lib/auth/admin-guard";
 import { getServerSession } from "@/lib/auth/session";
 import {
+  closeEventVoting,
   createEvent,
   deleteEvent,
   EventError,
+  openEventVoting,
   setFeaturedEvent,
   toggleEventVoting,
   updateEvent,
+  updateEventEndsAt,
 } from "@/lib/events/service";
 import type { EventManualState, EventStatus } from "@/lib/events/state-machine";
 import { getLazyObjectStorage } from "@/lib/storage/neon-s3";
@@ -146,6 +149,40 @@ export async function toggleEventVotingAction(input: {
       status: updated.status,
       endsAt: updated.endsAt ? updated.endsAt.toISOString() : null,
     };
+  });
+}
+
+export async function openEventVotingAction(input: {
+  id: string;
+  endsAt: string | null;
+}): Promise<ActionResult> {
+  return runAdminEventAction(async (session) => {
+    const endsAt = parseOptionalIsoDate(input.endsAt, "End time");
+    await openEventVoting({ db: getDb(), session }, { id: input.id, endsAt });
+    revalidatePath(`/admin/events/${input.id}`);
+    return {};
+  });
+}
+
+export async function closeEventVotingAction(input: {
+  id: string;
+}): Promise<ActionResult> {
+  return runAdminEventAction(async (session) => {
+    await closeEventVoting({ db: getDb(), session }, { id: input.id });
+    revalidatePath(`/admin/events/${input.id}`);
+    return {};
+  });
+}
+
+export async function updateEventEndsAtAction(input: {
+  id: string;
+  endsAt: string | null;
+}): Promise<ActionResult> {
+  return runAdminEventAction(async (session) => {
+    const endsAt = parseOptionalIsoDate(input.endsAt, "End time");
+    await updateEventEndsAt({ db: getDb(), session }, { id: input.id, endsAt });
+    revalidatePath(`/admin/events/${input.id}`);
+    return {};
   });
 }
 
