@@ -1,4 +1,4 @@
-import { Crown, Eye } from "lucide-react";
+import { Crown } from "lucide-react";
 import type { ReactNode } from "react";
 import { CandidatePhoto } from "@/components/candidate-photo";
 import { EventStatusBadge } from "@/components/event-status-badge";
@@ -10,14 +10,14 @@ import type {
   FeaturedEventPublicView,
   PublicTitle,
 } from "@/lib/events/service";
-import type { EventStatus } from "@/lib/events/state-machine";
+import type { VotingStatus } from "@/lib/events/state-machine";
 
 export type SerializedFeaturedEvent = Omit<
   FeaturedEventPublicView,
-  "startsAt" | "endsAt" | "serverNow"
+  "startsAt" | "endsAt" | "serverNow" | "status"
 > & {
-  startsAt: string | null;
   endsAt: string | null;
+  status: VotingStatus;
   serverNow: string;
 };
 
@@ -54,23 +54,21 @@ function EmptyState() {
 }
 
 function NonVotingState({ event }: { event: SerializedFeaturedEvent }) {
-  const isDraft = event.status === "draft";
-  const description = isDraft
-    ? "Voting is not currently open. This event is still being prepared — check back soon."
-    : "Voting is closed and no longer accepting votes.";
-  const hasEndedBySchedule =
-    !isDraft &&
+  const hasEndedAutomatically =
     event.endsAt !== null &&
     Date.parse(event.endsAt) <= Date.parse(event.serverNow);
+  const description = hasEndedAutomatically
+    ? "Voting is closed and no longer accepting votes."
+    : "Voting is currently closed. Check back soon.";
 
   return (
     <CenteredStatusShell>
-      <EventStatusBadge status={event.status} />
+      <EventStatusBadge status="closed" />
       <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">
         {event.name}
       </h1>
       <p className="text-base text-muted-foreground">{description}</p>
-      {hasEndedBySchedule && event.endsAt ? (
+      {hasEndedAutomatically && event.endsAt ? (
         <p className="text-xs text-muted-foreground" suppressHydrationWarning>
           Ended {formatEventDateTime(event.endsAt)}
         </p>
@@ -79,20 +77,12 @@ function NonVotingState({ event }: { event: SerializedFeaturedEvent }) {
   );
 }
 
-function TitleSections({
-  titles,
-  status,
-}: {
-  titles: PublicTitle[];
-  status: Extract<EventStatus, "scheduled" | "open">;
-}) {
+function TitleSections({ titles }: { titles: PublicTitle[] }) {
   if (titles.length === 0) {
     return (
       <section className="rounded-2xl border border-dashed bg-muted/20 px-6 py-12 text-center">
         <p className="text-sm text-muted-foreground">
-          {status === "scheduled"
-            ? "Candidates have not been announced yet. Check back before voting opens."
-            : "No titles with eligible candidates are available for voting right now."}
+          No titles with eligible candidates are available for voting right now.
         </p>
       </section>
     );
@@ -168,12 +158,11 @@ export function FeaturedEventView({
     return <EmptyState />;
   }
 
-  if (event.status === "draft" || event.status === "closed") {
+  if (event.status === "closed") {
     return <NonVotingState event={event} />;
   }
 
-  const isScheduled = event.status === "scheduled";
-  const showVoteForm = !isScheduled && !hasVoted && event.titles.length > 0;
+  const showVoteForm = !hasVoted && event.titles.length > 0;
 
   return (
     <main className="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-8 px-4 py-8 sm:px-6 sm:py-12">
@@ -181,39 +170,24 @@ export function FeaturedEventView({
         <EventMark />
 
         <div className="flex flex-col items-center gap-2">
-          <EventStatusBadge status={event.status} />
+          <EventStatusBadge status="open" />
           <h1 className="text-2xl font-semibold tracking-tight sm:text-4xl">
             {event.name}
           </h1>
         </div>
 
-        {isScheduled && event.startsAt ? (
-          <VotingCountdown
-            label="Voting opens in"
-            targetIso={event.startsAt}
-            serverNowIso={event.serverNow}
-          />
-        ) : null}
-
-        {!isScheduled && !hasVoted && event.endsAt ? (
+        {!hasVoted && event.endsAt ? (
           <VotingCountdown
             label="Voting closes in"
             targetIso={event.endsAt}
             serverNowIso={event.serverNow}
           />
-        ) : !isScheduled && !hasVoted ? (
+        ) : !hasVoted ? (
           <p className="text-sm text-muted-foreground">Voting is open now.</p>
-        ) : null}
-
-        {isScheduled ? (
-          <output className="inline-flex items-center gap-2 rounded-full border bg-muted/40 px-4 py-1.5 text-xs font-medium text-muted-foreground">
-            <Eye className="size-3.5 shrink-0" aria-hidden="true" />
-            Preview only — voting has not opened yet
-          </output>
         ) : null}
       </header>
 
-      {!isScheduled && hasVoted ? (
+      {hasVoted ? (
         <AlreadyVotedPanel eventName={event.name} />
       ) : showVoteForm ? (
         <VoteForm
@@ -222,7 +196,7 @@ export function FeaturedEventView({
           titles={event.titles}
         />
       ) : (
-        <TitleSections titles={event.titles} status={event.status} />
+        <TitleSections titles={event.titles} />
       )}
     </main>
   );

@@ -19,9 +19,8 @@ vi.mock("next/navigation", () => ({
 const BASE_EVENT: SerializedFeaturedEvent = {
   id: "00000000-0000-4000-8000-000000000010",
   name: "2026-2027 Fresher Welcome",
-  startsAt: "2026-12-01T14:00:00.000Z",
   endsAt: "2026-12-01T16:00:00.000Z",
-  status: "scheduled",
+  status: "closed",
   serverNow: "2026-12-01T12:00:00.000Z",
   titles: [
     {
@@ -58,29 +57,83 @@ describe("FeaturedEventView", () => {
     expect(html).not.toContain("<form");
   });
 
-  it("renders countdown and preview-only Candidate cards when scheduled", () => {
-    const html = render({ ...BASE_EVENT, status: "scheduled" });
-    expect(html).toContain("Voting opens in");
-    expect(html).toContain("02h 00m 00s");
-    expect(html).toContain("Preview only");
-    expect(html).toContain("King");
-    expect(html).toContain("Bob");
-    expect(html).toContain("1CS-2");
-    expect(html).toContain("https://storage.test.local/bob.png");
+  it("renders neutral closed copy with Closed badge and no Ended caption or countdown when closed without endsAt", () => {
+    const html = render({
+      ...BASE_EVENT,
+      status: "closed",
+      endsAt: null,
+      titles: [],
+    });
+    expect(html).toContain(">Closed<");
+    expect(html).toContain("Voting is currently closed. Check back soon.");
+    expect(html).not.toContain("Ended ");
+    expect(html).not.toContain("no longer accepting votes");
+    expect(html).not.toContain("Voting opens in");
+    expect(html).not.toContain("Voting closes in");
+    expect(html).not.toContain("Preview only");
+    expect(html).not.toContain("Bob");
     expect(html).not.toContain("<button");
     expect(html).not.toContain("<form");
-    expect(html).not.toContain("submit");
   });
 
-  it("renders vote selection form with sticky progress indicator and disabled Submit button when open and not voted", () => {
+  it("renders neutral closed copy without Ended caption when closed with a future endsAt", () => {
+    const html = render({
+      ...BASE_EVENT,
+      status: "closed",
+      endsAt: "2026-12-01T16:00:00.000Z",
+      serverNow: "2026-12-01T12:00:00.000Z",
+      titles: [],
+    });
+    expect(html).toContain(">Closed<");
+    expect(html).toContain("Voting is currently closed. Check back soon.");
+    expect(html).not.toContain("Ended ");
+    expect(html).not.toContain("Voting opens in");
+    expect(html).not.toContain("Voting closes in");
+    expect(html).not.toContain("Preview only");
+  });
+
+  it("renders ended copy and Ended timestamp when closed automatically with endsAt at or before serverNow", () => {
+    const afterEndHtml = render({
+      ...BASE_EVENT,
+      status: "closed",
+      endsAt: "2026-12-01T16:00:00.000Z",
+      serverNow: "2026-12-01T16:30:00.000Z",
+      titles: [],
+    });
+    expect(afterEndHtml).toContain(">Closed<");
+    expect(afterEndHtml).toContain(
+      "Voting is closed and no longer accepting votes.",
+    );
+    expect(afterEndHtml).toContain("Ended ");
+    expect(afterEndHtml).not.toContain("Bob");
+    expect(afterEndHtml).not.toContain("Voting opens in");
+    expect(afterEndHtml).not.toContain("Voting closes in");
+    expect(afterEndHtml).not.toContain("<button");
+
+    const exactBoundaryHtml = render({
+      ...BASE_EVENT,
+      status: "closed",
+      endsAt: "2026-12-01T16:00:00.000Z",
+      serverNow: "2026-12-01T16:00:00.000Z",
+      titles: [],
+    });
+    expect(exactBoundaryHtml).toContain(
+      "Voting is closed and no longer accepting votes.",
+    );
+    expect(exactBoundaryHtml).toContain("Ended ");
+  });
+
+  it("renders vote selection form with closing countdown, sticky progress indicator, and disabled Submit button when open with future endsAt", () => {
     const html = render({
       ...BASE_EVENT,
       status: "open",
       serverNow: "2026-12-01T15:00:00.000Z",
     });
     const text = html.replace(/<[^>]+>/g, " ");
+    expect(html).toContain(">Open<");
     expect(html).toContain("Voting closes in");
     expect(html).toContain("01h 00m 00s");
+    expect(html).not.toContain("Voting opens in");
     expect(html).toContain("King");
     expect(html).toContain("Bob");
     expect(html).toContain('type="radio"');
@@ -126,41 +179,7 @@ describe("FeaturedEventView", () => {
     expect(html).toContain("Submit Vote");
   });
 
-  it("renders non-voting states without Candidate cards for draft and closed", () => {
-    const draftHtml = render({ ...BASE_EVENT, status: "draft" });
-    expect(draftHtml).toContain("Voting is not currently open");
-    expect(draftHtml).not.toContain("Bob");
-    expect(draftHtml).not.toContain("Voting opens in");
-    expect(draftHtml).not.toContain("<button");
-
-    const closedHtml = render({
-      ...BASE_EVENT,
-      status: "closed",
-      serverNow: "2026-12-01T16:30:00.000Z",
-    });
-    expect(closedHtml).toContain("Voting is closed");
-    expect(closedHtml).toContain("Ended ");
-    expect(closedHtml).not.toContain("Bob");
-    expect(closedHtml).not.toContain("Voting closes in");
-    expect(closedHtml).not.toContain("<button");
-
-    const manuallyClosedEarlyHtml = render({
-      ...BASE_EVENT,
-      status: "closed",
-      serverNow: "2026-12-01T15:00:00.000Z",
-    });
-    expect(manuallyClosedEarlyHtml).toContain("Voting is closed");
-    expect(manuallyClosedEarlyHtml).not.toContain("Ended ");
-  });
-
-  it("shows a helpful empty message when there are no eligible Titles", () => {
-    const scheduledEmpty = render({
-      ...BASE_EVENT,
-      status: "scheduled",
-      titles: [],
-    });
-    expect(scheduledEmpty).toContain("Candidates have not been announced yet");
-
+  it("shows a helpful empty message when open with no eligible Titles", () => {
     const openEmpty = render({
       ...BASE_EVENT,
       status: "open",
@@ -169,6 +188,8 @@ describe("FeaturedEventView", () => {
     expect(openEmpty).toContain(
       "No titles with eligible candidates are available",
     );
+    expect(openEmpty).not.toContain("Preview only");
+    expect(openEmpty).not.toContain("Voting opens in");
   });
 });
 

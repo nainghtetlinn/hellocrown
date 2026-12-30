@@ -2,8 +2,10 @@ import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createCandidate } from "@/lib/candidates/service";
 import {
+  closeEventVoting,
   createEvent,
   getFeaturedEventPublicView,
+  openEventVoting,
   setFeaturedEvent,
   toggleEventVoting,
 } from "@/lib/events/service";
@@ -335,5 +337,63 @@ describe("getFeaturedEventPublicView", () => {
     });
     expect(manuallyClosedView?.status).toBe("closed");
     expect(manuallyClosedView?.titles).toEqual([]);
+  });
+
+  it("supports the two-state voting lifecycle with open/auto-ended/manual-closed public views", async () => {
+    const deps = adminDeps();
+
+    const event = await createEvent(deps, { name: "Two-State Public Gala" });
+    await setFeaturedEvent(deps, { eventId: event.id });
+    await createTitle(deps, {
+      eventId: event.id,
+      name: "King",
+      gender: "male",
+    });
+    await createCandidate(deps, {
+      eventId: event.id,
+      name: "Bob",
+      rollNo: "TS-1",
+      gender: "male",
+      photo: photo(),
+    });
+
+    // Open with a future end time
+    const futureEnd = new Date("2026-12-01T14:00:00.000Z");
+    await openEventVoting(deps, { id: event.id, endsAt: futureEnd });
+
+    const openView = await getFeaturedEventPublicView({
+      db: ctx.db,
+      now: FIXED_NOW,
+    });
+    expect(openView?.status).toBe("open");
+    expect(openView?.endsAt).toEqual(futureEnd);
+    expect(openView?.titles).toHaveLength(1);
+
+    // After endsAt passes: closed, endsAt retained, titles omitted
+    const autoClosedView = await getFeaturedEventPublicView({
+      db: ctx.db,
+      now: new Date("2026-12-01T14:00:00.000Z"),
+    });
+    expect(autoClosedView?.status).toBe("closed");
+    expect(autoClosedView?.endsAt).toEqual(futureEnd);
+    expect(autoClosedView?.titles).toEqual([]);
+
+    // Reopen with end time, then close manually: closed, endsAt cleared, titles omitted
+    await openEventVoting(
+      { ...deps, now: new Date("2026-12-01T14:05:00.000Z") },
+      { id: event.id, endsAt: new Date("2026-12-01T18:00:00.000Z") },
+    );
+    await closeEventVoting(
+      { ...deps, now: new Date("2026-12-01T14:10:00.000Z") },
+      { id: event.id },
+    );
+
+    const manualClosedView = await getFeaturedEventPublicView({
+      db: ctx.db,
+      now: new Date("2026-12-01T14:10:00.000Z"),
+    });
+    expect(manualClosedView?.status).toBe("closed");
+    expect(manualClosedView?.endsAt).toBeNull();
+    expect(manualClosedView?.titles).toEqual([]);
   });
 });
