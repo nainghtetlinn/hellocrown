@@ -206,20 +206,66 @@ test.describe("HelloCrown smoke E2E", () => {
         });
         await expect(submitButton).toBeDisabled();
 
-        // Select King candidate
+        // Select King candidate via carousel dialog
         const kingSection = page.locator(
           `fieldset[data-title-id="${kingTitle.id}"]`,
         );
-        await kingSection.getByText("Bob Candidate").click();
+        await kingSection.getByRole("button").click();
+        const kingDialog = page.getByRole("dialog");
+        await expect(kingDialog).toBeVisible();
+        while (
+          (await kingDialog
+            .locator('article[data-active="true"]')
+            .textContent()
+            .then((text) => text?.includes("Bob Candidate") ?? false)) === false
+        ) {
+          await kingDialog
+            .getByRole("button", { name: /next candidate/i })
+            .click();
+        }
+        await kingDialog.getByRole("button", { name: /^select$/i }).click();
+        await expect(kingDialog).toBeHidden();
+        await expect(kingSection).toContainText("Bob Candidate");
         await expect(progressbar).toHaveAttribute("aria-valuenow", "1");
         await expect(page.getByText("1 / 2 titles selected")).toBeVisible();
         await expect(submitButton).toBeDisabled();
 
-        // Select Queen candidate
+        // Remove King selection back to empty, then choose Bob again
+        await kingSection
+          .getByRole("button", { name: /remove king selection/i })
+          .click();
+        await expect(kingSection).toContainText("Select candidate");
+        await expect(progressbar).toHaveAttribute("aria-valuenow", "0");
+        await kingSection.getByRole("button").click();
+        await expect(kingDialog).toBeVisible();
+        while (
+          (await kingDialog
+            .locator('article[data-active="true"]')
+            .textContent()
+            .then((text) => text?.includes("Bob Candidate") ?? false)) === false
+        ) {
+          await kingDialog
+            .getByRole("button", { name: /next candidate/i })
+            .click();
+        }
+        await kingDialog.getByRole("button", { name: /^select$/i }).click();
+        await expect(kingDialog).toBeHidden();
+        await expect(kingSection).toContainText("Bob Candidate");
+
+        // Select Queen candidate via single-candidate dialog (no arrows)
         const queenSection = page.locator(
           `fieldset[data-title-id="${queenTitle.id}"]`,
         );
-        await queenSection.getByText("Alice Candidate").click();
+        await queenSection.getByRole("button").click();
+        const queenDialog = page.getByRole("dialog");
+        await expect(queenDialog).toBeVisible();
+        await expect(
+          queenDialog.getByRole("button", { name: /next candidate/i }),
+        ).toHaveCount(0);
+        await expect(queenDialog).toContainText("Alice Candidate");
+        await queenDialog.getByRole("button", { name: /^select$/i }).click();
+        await expect(queenDialog).toBeHidden();
+        await expect(queenSection).toContainText("Alice Candidate");
         await expect(progressbar).toHaveAttribute("aria-valuenow", "2");
         await expect(page.getByText("2 / 2 titles selected")).toBeVisible();
         await expect(submitButton).toBeEnabled();
@@ -310,16 +356,33 @@ test.describe("HelloCrown smoke E2E", () => {
           ])
           .returning();
 
+        async function pickCandidateFromDialog(
+          titleId: string,
+          candidateName: string,
+        ) {
+          const section = page.locator(`fieldset[data-title-id="${titleId}"]`);
+          await section.getByRole("button").first().click();
+          const dialog = page.getByRole("dialog");
+          await expect(dialog).toBeVisible();
+          while (
+            (await dialog
+              .locator('article[data-active="true"]')
+              .textContent()
+              .then((text) => text?.includes(candidateName) ?? false)) === false
+          ) {
+            await dialog
+              .getByRole("button", { name: /next candidate/i })
+              .click();
+          }
+          await dialog.getByRole("button", { name: /^select$/i }).click();
+          await expect(dialog).toBeHidden();
+          await expect(section).toContainText(candidateName);
+        }
+
         // Voter loads the initial open roster and selects every Title
         await page.goto("/");
-        await page
-          .locator(`fieldset[data-title-id="${kingTitle.id}"]`)
-          .getByText("Bob Stale")
-          .click();
-        await page
-          .locator(`fieldset[data-title-id="${queenTitle.id}"]`)
-          .getByText("Alice Stale")
-          .click();
+        await pickCandidateFromDialog(kingTitle.id, "Bob Stale");
+        await pickCandidateFromDialog(queenTitle.id, "Alice Stale");
 
         // Admin pauses voting, deletes Bob, adds a new Title, and reopens while Voter tab stays open
         await db
@@ -354,20 +417,17 @@ test.describe("HelloCrown smoke E2E", () => {
         await expect(
           page.locator(`fieldset[data-title-id="${kingTitle.id}"]`),
         ).not.toContainText("Bob Stale");
+        await expect(
+          page.locator(`fieldset[data-title-id="${kingTitle.id}"]`),
+        ).toContainText("Select candidate");
         await expect(page.getByText("1 / 3 titles selected")).toBeVisible();
         await expect(
           page.getByRole("button", { name: /submit vote/i }),
         ).toBeDisabled();
 
         // Completing the updated Vote succeeds cleanly
-        await page
-          .locator(`fieldset[data-title-id="${kingTitle.id}"]`)
-          .getByText("Charlie Stale")
-          .click();
-        await page
-          .locator(`fieldset[data-title-id="${mrPopularTitle.id}"]`)
-          .getByText("Charlie Stale")
-          .click();
+        await pickCandidateFromDialog(kingTitle.id, "Charlie Stale");
+        await pickCandidateFromDialog(mrPopularTitle.id, "Charlie Stale");
         await page.getByRole("button", { name: /submit vote/i }).click();
         await expectAlreadyVotedState(page);
       });

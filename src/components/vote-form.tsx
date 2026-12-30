@@ -1,12 +1,18 @@
 "use client";
 
 import { cn } from "cn";
-import { AlertCircle, Check, CheckCircle2, Loader2 } from "lucide-react";
+import {
+  AlertCircle,
+  ArrowRight,
+  CheckCircle2,
+  Loader2,
+  Trash2,
+} from "lucide-react";
 import { useRouter } from "next/navigation";
 import { type FormEvent, useState, useTransition } from "react";
 import { submitVoteAction } from "@/app/actions";
 import { CandidatePhoto } from "@/components/candidate-photo";
-import { GenderBadge } from "@/components/gender-badge";
+import { CandidatePickerDialog } from "@/components/candidate-picker-dialog";
 import { Button } from "@/components/ui/button";
 import type { PublicTitle } from "@/lib/events/service";
 import type { VoteErrorCode } from "@/lib/votes/service";
@@ -28,6 +34,10 @@ export function resolveVoteSubmissionFailure(result: {
     message: result.error,
     shouldRefresh: result.code === "VOTING_CLOSED",
   };
+}
+
+function formatCandidateCount(count: number): string {
+  return `${count} ${count === 1 ? "candidate" : "candidates"}`;
 }
 
 export function AlreadyVotedPanel({ eventName }: { eventName: string }) {
@@ -60,6 +70,7 @@ export function VoteForm({
 }) {
   const router = useRouter();
   const [selections, setSelections] = useState<Record<string, string>>({});
+  const [openTitleId, setOpenTitleId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [submitted, setSubmitted] = useState(false);
   const [isPending, startTransition] = useTransition();
@@ -85,9 +96,30 @@ export function VoteForm({
   const progressPercent =
     totalTitles > 0 ? Math.round((selectedCount / totalTitles) * 100) : 0;
 
+  const openTitle = openTitleId
+    ? (titles.find((title) => title.id === openTitleId) ?? null)
+    : null;
+
+  const gridClass =
+    totalTitles === 1
+      ? "mx-auto max-w-sm grid-cols-1"
+      : totalTitles === 2
+        ? "mx-auto max-w-2xl grid-cols-1 sm:grid-cols-2"
+        : "mx-auto max-w-3xl grid-cols-1 sm:grid-cols-2";
+
   function handleSelect(titleId: string, candidateId: string) {
     setError(null);
     setSelections((prev) => ({ ...prev, [titleId]: candidateId }));
+    setOpenTitleId(null);
+  }
+
+  function handleRemove(titleId: string) {
+    setError(null);
+    setSelections((prev) => {
+      const next = { ...prev };
+      delete next[titleId];
+      return next;
+    });
   }
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -124,7 +156,7 @@ export function VoteForm({
       onSubmit={handleSubmit}
       className="flex flex-col gap-10 pb-36 sm:pb-24"
     >
-      <div className="flex flex-col gap-10">
+      <div className={cn("grid w-full gap-5", gridClass)}>
         {titles.map((title) => {
           const headingId = `title-heading-${title.id}`;
           const selectedCandidateId = validSelections[title.id];
@@ -137,102 +169,123 @@ export function VoteForm({
               key={title.id}
               aria-labelledby={headingId}
               data-title-id={title.id}
+              data-selected-candidate-id={selectedCandidate?.id ?? ""}
               disabled={isPending}
-              className="flex flex-col gap-4 border-0 p-0"
+              className="min-w-0 border-0 p-0"
             >
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b pb-3">
-                <div className="flex flex-wrap items-center gap-2.5">
-                  <legend
-                    id={headingId}
-                    className="text-xl font-semibold tracking-tight"
+              {selectedCandidate ? (
+                <div className="group relative aspect-square w-full overflow-hidden rounded-2xl border border-primary/30 bg-card shadow-sm transition-shadow hover:shadow-md">
+                  <button
+                    type="button"
+                    onClick={() => setOpenTitleId(title.id)}
+                    aria-label={`Change ${title.name} candidate (${selectedCandidate.name})`}
+                    className="absolute inset-0 size-full cursor-pointer text-left outline-none focus-visible:ring-[3px] focus-visible:ring-ring/60"
                   >
-                    {title.name}
-                  </legend>
-                  <GenderBadge gender={title.gender} />
+                    <CandidatePhoto
+                      src={selectedCandidate.photoUrl}
+                      alt={`${selectedCandidate.name} (${selectedCandidate.rollNo})`}
+                      className="size-full object-cover object-[center_20%] transition-transform duration-300 group-hover:scale-[1.03]"
+                    />
+                    <span
+                      aria-hidden="true"
+                      className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/25 to-black/35"
+                    />
+                  </button>
+
+                  <div className="pointer-events-none absolute inset-x-4 top-4 flex items-center gap-2">
+                    <h2
+                      id={headingId}
+                      className="truncate rounded-full bg-black/60 px-3 py-1 text-sm font-semibold text-white backdrop-blur-sm"
+                    >
+                      {title.name}
+                    </h2>
+                  </div>
+
+                  <div className="pointer-events-none absolute inset-x-4 bottom-4 flex items-end justify-between gap-3">
+                    <div className="flex min-w-0 flex-col gap-0.5 text-white">
+                      <span className="truncate text-lg font-semibold leading-tight">
+                        {selectedCandidate.name}
+                      </span>
+                      <span className="truncate text-xs text-white/80">
+                        {selectedCandidate.rollNo}
+                      </span>
+                    </div>
+
+                    <div className="pointer-events-auto flex shrink-0 items-center gap-2">
+                      <Button
+                        type="button"
+                        size="sm"
+                        onClick={() => setOpenTitleId(title.id)}
+                        className="bg-white/95 text-zinc-900 hover:bg-white"
+                      >
+                        Change
+                      </Button>
+                      <Button
+                        type="button"
+                        size="icon-sm"
+                        onClick={() => handleRemove(title.id)}
+                        aria-label={`Remove ${title.name} selection`}
+                        title="Remove"
+                        className="border border-white/25 bg-white/15 text-white backdrop-blur-sm hover:border-transparent hover:bg-destructive/90 hover:text-white"
+                      >
+                        <Trash2 aria-hidden="true" />
+                      </Button>
+                    </div>
+                  </div>
                 </div>
-                <span
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setOpenTitleId(title.id)}
                   className={cn(
-                    "inline-flex items-center gap-1 text-xs font-medium",
-                    selectedCandidate
-                      ? "text-emerald-600 dark:text-emerald-400"
-                      : "text-muted-foreground",
+                    "group flex aspect-square w-full cursor-pointer flex-col justify-between rounded-2xl border border-dashed border-border bg-gradient-to-br from-primary/10 via-muted/40 to-muted/70 p-5 text-left transition-all",
+                    "hover:border-primary hover:from-primary/15 hover:shadow-sm",
+                    "focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50",
+                    isPending && "cursor-not-allowed opacity-70",
                   )}
                 >
-                  {selectedCandidate ? (
-                    <>
-                      <Check className="size-3.5" aria-hidden="true" />
-                      {selectedCandidate.name}
-                    </>
-                  ) : (
-                    "Select 1 candidate"
-                  )}
-                </span>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 md:grid-cols-4">
-                {title.candidates.map((candidate) => {
-                  const isSelected = selectedCandidateId === candidate.id;
-                  const inputId = `choice-${title.id}-${candidate.id}`;
-
-                  return (
-                    <label
-                      key={candidate.id}
-                      htmlFor={inputId}
-                      data-candidate-id={candidate.id}
-                      data-selected={isSelected ? "true" : "false"}
-                      className={cn(
-                        "group relative flex cursor-pointer flex-col overflow-hidden rounded-2xl border bg-card text-card-foreground shadow-sm transition-all",
-                        "focus-within:ring-[3px] focus-within:ring-ring/50",
-                        isSelected
-                          ? "border-primary ring-2 ring-primary/30"
-                          : "hover:border-primary/50 hover:shadow-md",
-                        isPending && "cursor-not-allowed opacity-70",
-                      )}
+                  <div className="flex w-full items-center gap-2">
+                    <h2
+                      id={headingId}
+                      className="truncate text-xl font-semibold tracking-tight"
                     >
-                      <input
-                        id={inputId}
-                        type="radio"
-                        name={`title-${title.id}`}
-                        value={candidate.id}
-                        checked={isSelected}
-                        onChange={() => handleSelect(title.id, candidate.id)}
-                        className="sr-only"
-                      />
+                      {title.name}
+                    </h2>
+                  </div>
 
-                      <div className="relative">
-                        <CandidatePhoto
-                          src={candidate.photoUrl}
-                          alt={`${candidate.name} (${candidate.rollNo})`}
-                        />
-                        <span
-                          aria-hidden="true"
-                          className={cn(
-                            "absolute top-2.5 right-2.5 flex size-7 items-center justify-center rounded-full border shadow-sm transition-colors",
-                            isSelected
-                              ? "border-primary bg-primary text-primary-foreground"
-                              : "border-white/70 bg-background/80 text-transparent backdrop-blur-sm group-hover:border-primary/60",
-                          )}
-                        >
-                          <Check className="size-4" />
-                        </span>
-                      </div>
+                  <div className="flex w-full items-end justify-between gap-3">
+                    <div className="flex flex-col gap-0.5">
+                      <span className="text-base font-semibold text-foreground">
+                        Select candidate
+                      </span>
+                      <span className="text-xs text-muted-foreground">
+                        {formatCandidateCount(title.candidates.length)}
+                      </span>
+                    </div>
 
-                      <div className="flex flex-col gap-0.5 p-3">
-                        <span className="truncate text-sm font-semibold leading-snug">
-                          {candidate.name}
-                        </span>
-                        <span className="truncate text-xs text-muted-foreground">
-                          Roll No: {candidate.rollNo}
-                        </span>
-                      </div>
-                    </label>
-                  );
-                })}
-              </div>
+                    <span
+                      aria-hidden="true"
+                      className="inline-flex h-8 shrink-0 items-center gap-1 rounded-full bg-primary px-3 text-xs font-medium text-primary-foreground transition-transform group-hover:translate-x-0.5"
+                    >
+                      Browse
+                      <ArrowRight className="size-3.5" />
+                    </span>
+                  </div>
+                </button>
+              )}
             </fieldset>
           );
         })}
       </div>
+
+      <CandidatePickerDialog
+        title={openTitle}
+        selectedCandidateId={
+          openTitle ? validSelections[openTitle.id] : undefined
+        }
+        onSelect={handleSelect}
+        onClose={() => setOpenTitleId(null)}
+      />
 
       <div className="fixed inset-x-0 bottom-0 z-20 border-t bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/80">
         <div className="mx-auto flex w-full max-w-5xl flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-6 sm:py-4">

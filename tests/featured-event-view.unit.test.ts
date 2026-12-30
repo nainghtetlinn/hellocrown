@@ -123,7 +123,7 @@ describe("FeaturedEventView", () => {
     expect(exactBoundaryHtml).toContain("Ended ");
   });
 
-  it("renders vote selection form with closing countdown, sticky progress indicator, and disabled Submit button when open with future endsAt", () => {
+  it("renders empty Title slot cards with closing countdown, sticky progress indicator, and disabled Submit button when open with future endsAt", () => {
     const html = render({
       ...BASE_EVENT,
       status: "open",
@@ -135,8 +135,10 @@ describe("FeaturedEventView", () => {
     expect(html).toContain("01h 00m 00s");
     expect(html).not.toContain("Voting opens in");
     expect(html).toContain("King");
-    expect(html).toContain("Bob");
-    expect(html).toContain('type="radio"');
+    expect(html).toContain("Select candidate");
+    expect(html).toContain("1 candidate");
+    expect(html).not.toContain("Bob");
+    expect(html).not.toContain('type="radio"');
     expect(html).toContain("0 / 1 title selected");
     expect(html).toContain("Submit Vote");
     expect(html).toContain('disabled=""');
