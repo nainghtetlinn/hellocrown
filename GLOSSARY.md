@@ -5,7 +5,7 @@ Online voting platform for university fresher welcome events, where unauthentica
 ## Language
 
 **Event**:
-A university fresher welcome voting occasion (such as "2026-2027 Fresher Welcome") that owns its **Candidates**, **Titles**, **Votes**, and voting schedule. Its **Candidates** and **Titles** can be created, edited, reordered, or deleted whenever voting is not open; deleting the **Event** itself removes everything inside it.
+A university fresher welcome voting occasion (such as "2026-2027 Fresher Welcome") that owns its **Candidates**, **Titles**, **Votes**, voting state (`Open` or `Closed`), and an optional automatic end time. Its **Candidates** and **Titles** can be created, edited, reordered, or deleted whenever voting is `Closed`; deleting the **Event** itself removes everything inside it.
 
 **Candidate**:
 A fresher competing in an **Event**, identified by name, photo, unique-per-**Event** roll number, and binary gender (`Male` or `Female`).
@@ -28,7 +28,7 @@ A single selection within a **Vote** pairing one **Title** with an eligible **Ca
 _Avoid_: Pick
 
 **Admin**:
-The single authorized organizer who manages **Events**, **Candidates**, **Titles**, and voting schedules, and views private vote counts.
+The single authorized organizer who manages **Events**, **Candidates**, **Titles**, and voting availability, and views private vote counts.
 _Avoid_: Moderator, staff, superuser
 
 **Featured Event**:
