@@ -1,4 +1,5 @@
 import { cn } from "cn";
+import { Badge } from "@/components/ui/badge";
 import type { EventStatus } from "@/lib/events/state-machine";
 
 const STATUS_CONFIG: Record<EventStatus, { label: string; className: string }> =
@@ -24,14 +25,8 @@ export function EventStatusBadge({
 }) {
   const config = STATUS_CONFIG[status];
   return (
-    <span
-      className={cn(
-        "inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-medium",
-        config.className,
-        className,
-      )}
-    >
+    <Badge variant="outline" className={cn(config.className, className)}>
       {config.label}
-    </span>
+    </Badge>
   );
 }

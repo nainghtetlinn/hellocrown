@@ -1,4 +1,5 @@
 import { cn } from "cn";
+import { Badge } from "@/components/ui/badge";
 import type { Gender } from "@/lib/titles/constants";
 
 const GENDER_CONFIG: Record<Gender, { label: string; className: string }> = {
@@ -22,14 +23,8 @@ export function GenderBadge({
 }) {
   const config = GENDER_CONFIG[gender];
   return (
-    <span
-      className={cn(
-        "inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-medium",
-        config.className,
-        className,
-      )}
-    >
+    <Badge variant="outline" className={cn(config.className, className)}>
       {config.label}
-    </span>
+    </Badge>
   );
 }

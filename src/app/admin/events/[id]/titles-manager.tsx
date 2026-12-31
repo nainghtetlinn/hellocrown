@@ -26,6 +26,7 @@ import {
   Check,
   GripVertical,
   Lock,
+  MoreVertical,
   Pencil,
   Plus,
   Trash2,
@@ -34,7 +35,17 @@ import { useRouter } from "next/navigation";
 import { type FormEvent, useEffect, useMemo, useState } from "react";
 import { GenderBadge } from "@/components/gender-badge";
 import { GenderSelect } from "@/components/gender-select";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
   DialogContent,
@@ -43,7 +54,24 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { Empty, EmptyDescription, EmptyHeader } from "@/components/ui/empty";
+import {
+  Field,
+  FieldDescription,
+  FieldError,
+  FieldGroup,
+  FieldLabel,
+} from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Separator } from "@/components/ui/separator";
 import { type Gender, PRESET_TITLES } from "@/lib/titles/constants";
 import type { TitleSummary } from "@/lib/titles/service";
 import {
@@ -225,7 +253,7 @@ export function TitlesManager({
       options.onSuccess?.();
       router.refresh();
     } catch {
-      reportError("Network error. Please try again.");
+      reportError("Network error. Try again.");
     } finally {
       setIsBusy(false);
     }
@@ -401,183 +429,209 @@ export function TitlesManager({
     deletingTitle !== null ? (titleChoiceCounts[deletingTitle.id] ?? 0) : 0;
 
   return (
-    <section className="flex flex-col gap-6 rounded-2xl border bg-card p-6 text-card-foreground shadow-sm">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-        <div className="flex flex-col gap-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <Award className="size-5 text-primary" aria-hidden="true" />
-            <h2 className="text-lg font-semibold tracking-tight">Titles</h2>
-            <span className="text-sm text-muted-foreground">
-              ({initialTitles.length})
-            </span>
-            {isSortMode ? (
-              <span className="rounded-full border border-primary/30 bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary">
-                Sorting mode
+    <section aria-labelledby="titles-heading">
+      <Card className="shadow-sm [--card-spacing:--spacing(3.5)] sm:[--card-spacing:--spacing(6)]">
+        <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+          <div className="flex flex-col gap-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <Award className="size-5 text-primary" aria-hidden="true" />
+              <CardTitle
+                id="titles-heading"
+                className="text-lg font-semibold tracking-tight"
+              >
+                Titles
+              </CardTitle>
+              <span className="text-sm text-muted-foreground">
+                ({initialTitles.length})
               </span>
-            ) : null}
+              {isSortMode ? (
+                <Badge
+                  variant="outline"
+                  className="border-primary/30 bg-primary/10 text-primary"
+                >
+                  Sorting mode
+                </Badge>
+              ) : null}
+            </div>
+            <CardDescription>Order and manage event Titles.</CardDescription>
           </div>
-          <p className="text-sm text-muted-foreground">
-            Arrange Titles in the order you want them to appear to voters. Each
-            Title restricts eligibility to either Male or Female candidates.
-          </p>
-        </div>
 
-        {!isRosterLocked ? (
-          <div className="flex shrink-0 flex-wrap items-center gap-2">
-            {!isSortMode ? (
-              <>
-                {initialTitles.length >= 2 ? (
+          {!isRosterLocked ? (
+            <div className="flex shrink-0 flex-wrap items-center gap-2">
+              {!isSortMode ? (
+                <>
+                  {initialTitles.length >= 2 ? (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={controlsDisabled}
+                      onClick={enterSortMode}
+                    >
+                      <ArrowUpDown
+                        data-icon="inline-start"
+                        aria-hidden="true"
+                      />
+                      Sort
+                    </Button>
+                  ) : null}
+                  <Button
+                    type="button"
+                    size="sm"
+                    disabled={controlsDisabled}
+                    onClick={() => {
+                      resetAddDialog();
+                      setIsAddOpen(true);
+                    }}
+                  >
+                    <Plus data-icon="inline-start" aria-hidden="true" />
+                    Add Title
+                  </Button>
+                </>
+              ) : (
+                <>
                   <Button
                     type="button"
                     variant="outline"
                     size="sm"
-                    disabled={controlsDisabled}
-                    onClick={enterSortMode}
+                    disabled={isBusy}
+                    onClick={cancelSortMode}
                   >
-                    <ArrowUpDown data-icon="inline-start" aria-hidden="true" />
-                    Sort
+                    Cancel
                   </Button>
-                ) : null}
-                <Button
-                  type="button"
-                  size="sm"
-                  disabled={controlsDisabled}
-                  onClick={() => {
-                    resetAddDialog();
-                    setIsAddOpen(true);
-                  }}
-                >
-                  <Plus data-icon="inline-start" aria-hidden="true" />
-                  Add Title
-                </Button>
-              </>
-            ) : (
-              <>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  disabled={isBusy}
-                  onClick={cancelSortMode}
-                >
-                  Cancel
-                </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  disabled={controlsDisabled || !hasOrderChanged}
-                  onClick={handleSaveSortOrder}
-                >
-                  <Check data-icon="inline-start" aria-hidden="true" />
-                  {isBusy ? "Saving…" : "Save order"}
-                </Button>
-              </>
-            )}
-          </div>
-        ) : null}
-      </div>
+                  <Button
+                    type="button"
+                    size="sm"
+                    disabled={controlsDisabled || !hasOrderChanged}
+                    onClick={handleSaveSortOrder}
+                  >
+                    <Check data-icon="inline-start" aria-hidden="true" />
+                    {isBusy ? "Saving…" : "Save order"}
+                  </Button>
+                </>
+              )}
+            </div>
+          ) : null}
+        </CardHeader>
 
-      {isRosterLocked ? (
-        <output className="flex items-start gap-3 rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-sm text-amber-900 dark:text-amber-200">
-          <Lock className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-          <div>
-            <p className="font-medium">
-              Voting is currently open. Close voting to edit Titles.
-            </p>
-            <p className="mt-0.5 text-amber-800/90 dark:text-amber-200/90">
-              Titles cannot be added, renamed, reordered, or deleted while
-              voting is open. Close voting first to make changes.
-            </p>
-          </div>
-        </output>
-      ) : null}
+        <CardContent className="flex flex-col gap-3 sm:gap-4">
+          {isRosterLocked ? (
+            <Alert className="rounded-xl border-amber-500/30 bg-amber-500/10 text-amber-900 dark:text-amber-200">
+              <Lock aria-hidden="true" />
+              <AlertTitle>Close voting to edit Titles.</AlertTitle>
+            </Alert>
+          ) : null}
 
-      {isSortMode ? (
-        <p className="rounded-xl border border-primary/25 bg-primary/5 px-4 py-2.5 text-sm text-foreground">
-          Drag and drop Titles to rearrange them, then click{" "}
-          <strong>Save order</strong> to update all positions at once.
-        </p>
-      ) : null}
+          {isSortMode ? (
+            <Alert className="rounded-xl border-primary/25 bg-primary/5">
+              <ArrowUpDown aria-hidden="true" />
+              <AlertDescription className="text-foreground">
+                Drag to reorder, then click <strong>Save order</strong>.
+              </AlertDescription>
+            </Alert>
+          ) : null}
 
-      {listError ? (
-        <p role="alert" className="text-sm text-destructive">
-          {listError}
-        </p>
-      ) : null}
+          {listError ? (
+            <Alert variant="destructive">
+              <AlertTriangle aria-hidden="true" />
+              <AlertDescription>{listError}</AlertDescription>
+            </Alert>
+          ) : null}
 
-      {initialTitles.length === 0 ? (
-        <div className="rounded-xl border border-dashed p-8 text-center text-sm text-muted-foreground">
-          No titles configured for this event yet.
-          {!isRosterLocked
-            ? " Click Add Title above to create a preset or custom title."
-            : null}
-        </div>
-      ) : isSortMode ? (
-        <DndContext
-          sensors={sensors}
-          collisionDetection={closestCenter}
-          onDragEnd={handleDragEnd}
-        >
-          <SortableContext
-            items={draftTitles.map((title) => title.id)}
-            strategy={verticalListSortingStrategy}
-          >
+          {initialTitles.length === 0 ? (
+            <Empty className="border p-6 sm:p-8">
+              <EmptyHeader>
+                <EmptyDescription>No Titles yet.</EmptyDescription>
+              </EmptyHeader>
+            </Empty>
+          ) : isSortMode ? (
+            <DndContext
+              sensors={sensors}
+              collisionDetection={closestCenter}
+              onDragEnd={handleDragEnd}
+            >
+              <SortableContext
+                items={draftTitles.map((title) => title.id)}
+                strategy={verticalListSortingStrategy}
+              >
+                <ol className="flex flex-col gap-2.5">
+                  {draftTitles.map((title, index) => (
+                    <SortableTitleRow
+                      key={title.id}
+                      title={title}
+                      index={index}
+                      disabled={controlsDisabled}
+                    />
+                  ))}
+                </ol>
+              </SortableContext>
+            </DndContext>
+          ) : (
             <ol className="flex flex-col gap-2.5">
-              {draftTitles.map((title, index) => (
-                <SortableTitleRow
+              {initialTitles.map((title, index) => (
+                <li
                   key={title.id}
-                  title={title}
-                  index={index}
-                  disabled={controlsDisabled}
-                />
+                  className="flex items-center justify-between gap-3 rounded-xl border bg-background px-3 py-2.5 sm:px-4 sm:py-3"
+                >
+                  <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
+                    <Badge
+                      variant="secondary"
+                      className="size-7 shrink-0 justify-center rounded-full p-0 tabular-nums text-muted-foreground"
+                    >
+                      {index + 1}
+                    </Badge>
+                    <span className="truncate font-medium">{title.name}</span>
+                    <GenderBadge gender={title.gender} />
+                  </div>
+
+                  {!isRosterLocked ? (
+                    <DropdownMenu>
+                      <DropdownMenuTrigger
+                        render={
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon-sm"
+                            disabled={controlsDisabled}
+                            aria-label={`Actions for ${title.name}`}
+                          />
+                        }
+                      >
+                        <MoreVertical aria-hidden="true" />
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent
+                        align="end"
+                        className="w-auto min-w-36"
+                      >
+                        <DropdownMenuGroup>
+                          <DropdownMenuItem
+                            disabled={controlsDisabled}
+                            onClick={() => openEditDialog(title)}
+                          >
+                            <Pencil aria-hidden="true" />
+                            Rename
+                          </DropdownMenuItem>
+                          <DropdownMenuItem
+                            variant="destructive"
+                            disabled={controlsDisabled}
+                            onClick={() => {
+                              setDeleteError(null);
+                              setDeletingTitle(title);
+                            }}
+                          >
+                            <Trash2 aria-hidden="true" />
+                            Delete
+                          </DropdownMenuItem>
+                        </DropdownMenuGroup>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  ) : null}
+                </li>
               ))}
             </ol>
-          </SortableContext>
-        </DndContext>
-      ) : (
-        <ol className="flex flex-col gap-2.5">
-          {initialTitles.map((title, index) => (
-            <li
-              key={title.id}
-              className="flex flex-col gap-3 rounded-xl border bg-background px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
-            >
-              <div className="flex min-w-0 items-center gap-3">
-                <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-medium tabular-nums text-muted-foreground">
-                  {index + 1}
-                </span>
-                <span className="truncate font-medium">{title.name}</span>
-                <GenderBadge gender={title.gender} />
-              </div>
-
-              <div className="flex flex-wrap items-center gap-1.5">
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  disabled={controlsDisabled}
-                  onClick={() => openEditDialog(title)}
-                >
-                  <Pencil data-icon="inline-start" aria-hidden="true" />
-                  Rename
-                </Button>
-                <Button
-                  type="button"
-                  variant="destructive"
-                  size="sm"
-                  disabled={controlsDisabled}
-                  onClick={() => {
-                    setDeleteError(null);
-                    setDeletingTitle(title);
-                  }}
-                >
-                  <Trash2 data-icon="inline-start" aria-hidden="true" />
-                  Delete
-                </Button>
-              </div>
-            </li>
-          ))}
-        </ol>
-      )}
+          )}
+        </CardContent>
+      </Card>
 
       <Dialog
         open={isAddOpen}
@@ -591,92 +645,96 @@ export function TitlesManager({
           <DialogHeader>
             <DialogTitle>Add Title</DialogTitle>
             <DialogDescription>
-              Create a custom Title, select preset Titles below, or both.
+              Add a custom Title or pick presets.
             </DialogDescription>
           </DialogHeader>
 
           <form onSubmit={handleAdd} className="flex flex-col gap-4">
-            <div className="flex flex-col gap-1.5">
-              <label htmlFor="new-title-name" className="text-sm font-medium">
-                Title name
-              </label>
-              <Input
-                id="new-title-name"
-                name="titleName"
-                placeholder="e.g., Best Smile"
-                value={newName}
-                onChange={(e) => setNewName(e.target.value)}
-                disabled={controlsDisabled}
-                autoFocus
-              />
-            </div>
+            <FieldGroup className="gap-4">
+              <Field>
+                <FieldLabel htmlFor="new-title-name">Title name</FieldLabel>
+                <Input
+                  id="new-title-name"
+                  name="titleName"
+                  placeholder="e.g., Best Smile"
+                  value={newName}
+                  onChange={(e) => setNewName(e.target.value)}
+                  disabled={controlsDisabled}
+                  autoFocus
+                />
+              </Field>
 
-            <div className="flex flex-col gap-1.5">
-              <label htmlFor="new-title-gender" className="text-sm font-medium">
-                Eligibility
-              </label>
-              <GenderSelect
-                id="new-title-gender"
-                name="titleGender"
-                value={newGender}
-                onValueChange={setNewGender}
-                disabled={controlsDisabled}
-                className="w-full"
-              />
-            </div>
+              <Field>
+                <FieldLabel htmlFor="new-title-gender">Eligibility</FieldLabel>
+                <GenderSelect
+                  id="new-title-gender"
+                  name="titleGender"
+                  value={newGender}
+                  onValueChange={setNewGender}
+                  disabled={controlsDisabled}
+                  className="w-full"
+                />
+              </Field>
 
-            {unusedPresets.length > 0 ? (
-              <div className="flex flex-col gap-2 border-t pt-3">
-                <div className="flex items-center justify-between gap-2">
-                  <p className="text-xs font-medium text-muted-foreground">
-                    Select preset Titles
-                  </p>
-                  <button
-                    type="button"
-                    disabled={controlsDisabled}
-                    onClick={handleToggleAllPresets}
-                    className="text-xs font-medium text-primary hover:underline disabled:cursor-not-allowed disabled:opacity-50"
-                  >
-                    {allPresetsSelected ? "Clear" : "Select all"}
-                  </button>
-                </div>
-                <div className="flex flex-wrap gap-2">
-                  {unusedPresets.map((preset) => {
-                    const isSelected = selectedPresetNames.includes(
-                      preset.name,
-                    );
-                    return (
-                      <label
-                        key={preset.name}
-                        className={cn(
-                          "inline-flex cursor-pointer items-center gap-2 rounded-full border px-3 py-1.5 text-sm transition-colors",
-                          controlsDisabled && "cursor-not-allowed opacity-50",
-                          isSelected
-                            ? "border-primary bg-primary/10 text-foreground"
-                            : "border-border bg-background text-muted-foreground hover:text-foreground",
-                        )}
+              {unusedPresets.length > 0 ? (
+                <>
+                  <Separator />
+                  <div className="flex flex-col gap-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="text-xs font-medium text-muted-foreground">
+                        Select preset Titles
+                      </p>
+                      <Button
+                        type="button"
+                        variant="link"
+                        size="xs"
+                        disabled={controlsDisabled}
+                        onClick={handleToggleAllPresets}
                       >
-                        <input
-                          type="checkbox"
-                          checked={isSelected}
-                          disabled={controlsDisabled}
-                          onChange={() => togglePresetTitle(preset.name)}
-                          className="size-3.5 accent-primary"
-                        />
-                        <span>{preset.name}</span>
-                        <GenderBadge gender={preset.gender} />
-                      </label>
-                    );
-                  })}
-                </div>
-              </div>
-            ) : null}
+                        {allPresetsSelected ? "Clear" : "Select all"}
+                      </Button>
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      {unusedPresets.map((preset) => {
+                        const isSelected = selectedPresetNames.includes(
+                          preset.name,
+                        );
+                        const presetId = `preset-title-${preset.name
+                          .toLowerCase()
+                          .replace(/[^a-z0-9]+/g, "-")}`;
+                        return (
+                          <Label
+                            key={preset.name}
+                            htmlFor={presetId}
+                            className={cn(
+                              "inline-flex cursor-pointer items-center gap-2 rounded-full border px-3 py-1.5 text-sm font-normal transition-colors",
+                              controlsDisabled &&
+                                "cursor-not-allowed opacity-50",
+                              isSelected
+                                ? "border-primary bg-primary/10 text-foreground"
+                                : "border-border bg-background text-muted-foreground hover:text-foreground",
+                            )}
+                          >
+                            <Checkbox
+                              id={presetId}
+                              checked={isSelected}
+                              disabled={controlsDisabled}
+                              onCheckedChange={() =>
+                                togglePresetTitle(preset.name)
+                              }
+                            />
+                            <span>{preset.name}</span>
+                            <GenderBadge gender={preset.gender} />
+                          </Label>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </>
+              ) : null}
 
-            {addError ? (
-              <p role="alert" className="text-sm text-destructive">
-                {addError}
-              </p>
-            ) : null}
+              {addError ? <FieldError>{addError}</FieldError> : null}
+            </FieldGroup>
 
             <DialogFooter>
               <Button
@@ -717,61 +775,51 @@ export function TitlesManager({
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Edit Title</DialogTitle>
-            <DialogDescription>
-              Rename the title or change its gender eligibility rule.
-            </DialogDescription>
+            <DialogDescription>Update name or eligibility.</DialogDescription>
           </DialogHeader>
 
           <form onSubmit={handleEditSubmit} className="flex flex-col gap-4">
-            <div className="flex flex-col gap-1.5">
-              <label htmlFor="edit-title-name" className="text-sm font-medium">
-                Title name
-              </label>
-              <Input
-                id="edit-title-name"
-                aria-label="Edit title name"
-                value={editingName}
-                onChange={(e) => setEditingName(e.target.value)}
-                disabled={controlsDisabled}
-                autoFocus
-              />
-            </div>
+            <FieldGroup className="gap-4">
+              <Field>
+                <FieldLabel htmlFor="edit-title-name">Title name</FieldLabel>
+                <Input
+                  id="edit-title-name"
+                  aria-label="Edit title name"
+                  value={editingName}
+                  onChange={(e) => setEditingName(e.target.value)}
+                  disabled={controlsDisabled}
+                  autoFocus
+                />
+              </Field>
 
-            <div className="flex flex-col gap-1.5">
-              <label
-                htmlFor="edit-title-gender"
-                className="text-sm font-medium"
-              >
-                Eligibility
-              </label>
-              <GenderSelect
-                id="edit-title-gender"
-                aria-label="Edit title eligibility"
-                value={editingGender}
-                onValueChange={setEditingGender}
-                disabled={controlsDisabled || isEditingGenderLocked}
-                aria-describedby={
-                  isEditingGenderLocked
-                    ? "edit-title-gender-lock-note"
-                    : undefined
+              <Field
+                data-disabled={
+                  controlsDisabled || isEditingGenderLocked ? true : undefined
                 }
-                className="w-full"
-              />
-              {isEditingGenderLocked ? (
-                <p
-                  id="edit-title-gender-lock-note"
-                  className="text-xs text-muted-foreground"
-                >
-                  Gender cannot be changed after votes have been recorded.
-                </p>
-              ) : null}
-            </div>
+              >
+                <FieldLabel htmlFor="edit-title-gender">Eligibility</FieldLabel>
+                <GenderSelect
+                  id="edit-title-gender"
+                  aria-label="Edit title eligibility"
+                  value={editingGender}
+                  onValueChange={setEditingGender}
+                  disabled={controlsDisabled || isEditingGenderLocked}
+                  aria-describedby={
+                    isEditingGenderLocked
+                      ? "edit-title-gender-lock-note"
+                      : undefined
+                  }
+                  className="w-full"
+                />
+                {isEditingGenderLocked ? (
+                  <FieldDescription id="edit-title-gender-lock-note">
+                    Gender cannot be changed after votes have been recorded.
+                  </FieldDescription>
+                ) : null}
+              </Field>
 
-            {editError ? (
-              <p role="alert" className="text-sm text-destructive">
-                {editError}
-              </p>
-            ) : null}
+              {editError ? <FieldError>{editError}</FieldError> : null}
+            </FieldGroup>
 
             <DialogFooter>
               <Button
@@ -810,30 +858,27 @@ export function TitlesManager({
               Delete &ldquo;{deletingTitle?.name}&rdquo;?
             </DialogTitle>
             <DialogDescription>
-              This removes this Title from the event. You can only delete Titles
-              when voting is not open.
+              Removes this Title from the event.
             </DialogDescription>
           </DialogHeader>
 
           {deletingTitleChoiceCount > 0 ? (
-            <div
-              role="alert"
-              className="flex items-start gap-2.5 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2.5 text-sm font-medium text-destructive"
+            <Alert
+              variant="destructive"
+              className="border-destructive/30 bg-destructive/10"
             >
-              <AlertTriangle
-                className="mt-0.5 size-4 shrink-0"
-                aria-hidden="true"
-              />
-              <span>
+              <AlertTriangle aria-hidden="true" />
+              <AlertDescription className="font-medium text-destructive">
                 {deletingTitleChoiceCount} vote(s) will be permanently deleted.
-              </span>
-            </div>
+              </AlertDescription>
+            </Alert>
           ) : null}
 
           {deleteError ? (
-            <p role="alert" className="text-sm text-destructive">
-              {deleteError}
-            </p>
+            <Alert variant="destructive">
+              <AlertTriangle aria-hidden="true" />
+              <AlertDescription>{deleteError}</AlertDescription>
+            </Alert>
           ) : null}
 
           <DialogFooter>

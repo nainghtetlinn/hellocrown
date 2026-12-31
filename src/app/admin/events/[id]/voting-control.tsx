@@ -1,10 +1,19 @@
 "use client";
 
-import { CalendarClock, Clock, Play, Square, X } from "lucide-react";
+import {
+  AlertCircle,
+  CalendarClock,
+  Clock,
+  Play,
+  Square,
+  X,
+} from "lucide-react";
 import { useRouter } from "next/navigation";
 import { type FormEvent, useEffect, useState } from "react";
 import { EventStatusBadge } from "@/components/event-status-badge";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   Dialog,
   DialogContent,
@@ -13,6 +22,13 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import {
+  Field,
+  FieldDescription,
+  FieldError,
+  FieldGroup,
+  FieldLabel,
+} from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import {
   formatEventDateTime,
@@ -66,6 +82,7 @@ function EndTimeField({
   value,
   disabled,
   helperText,
+  error,
   onChange,
 }: {
   id: string;
@@ -73,35 +90,39 @@ function EndTimeField({
   value: string;
   disabled: boolean;
   helperText: string;
+  error?: string | null;
   onChange: (next: string) => void;
 }) {
   return (
-    <div className="flex flex-col gap-1.5">
+    <Field data-invalid={error ? true : undefined}>
       <div className="flex items-center justify-between gap-2">
-        <label htmlFor={id} className="text-sm font-medium">
+        <FieldLabel htmlFor={id}>
           {label} <span className="text-muted-foreground">(optional)</span>
-        </label>
+        </FieldLabel>
         {value ? (
-          <button
+          <Button
             type="button"
+            variant="ghost"
+            size="xs"
             disabled={disabled}
             onClick={() => onChange("")}
-            className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground disabled:pointer-events-none disabled:opacity-50"
           >
-            <X className="size-3" aria-hidden="true" />
+            <X data-icon="inline-start" aria-hidden="true" />
             Clear
-          </button>
+          </Button>
         ) : null}
       </div>
       <Input
         id={id}
         type="datetime-local"
+        aria-invalid={error ? true : undefined}
         value={value}
         onChange={(e) => onChange(e.target.value)}
         disabled={disabled}
       />
-      <p className="text-xs text-muted-foreground">{helperText}</p>
-    </div>
+      <FieldDescription>{helperText}</FieldDescription>
+      {error ? <FieldError>{error}</FieldError> : null}
+    </Field>
   );
 }
 
@@ -175,7 +196,7 @@ export function VotingControl({ event }: { event: SerializedVotingEvent }) {
       onSuccess();
       router.refresh();
     } catch {
-      setError("Network error. Please try again.");
+      setError("Network error. Try again.");
     } finally {
       setPendingAction(null);
     }
@@ -243,132 +264,160 @@ export function VotingControl({ event }: { event: SerializedVotingEvent }) {
   }
 
   return (
-    <section className="flex flex-col gap-5 rounded-2xl border bg-card p-6 text-card-foreground shadow-sm">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex min-w-0 flex-1 flex-col gap-2">
-          <div className="flex flex-wrap items-center gap-2.5">
-            <CalendarClock className="size-5 text-primary" aria-hidden="true" />
-            <h2 className="text-lg font-semibold tracking-tight">
-              Voting Control
-            </h2>
-            <EventStatusBadge status={event.status} />
-          </div>
+    <section aria-labelledby="voting-control-heading">
+      <Card className="shadow-sm [--card-spacing:--spacing(3.5)] sm:[--card-spacing:--spacing(6)]">
+        <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex min-w-0 flex-1 flex-col gap-2">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <CalendarClock
+                className="size-5 text-primary"
+                aria-hidden="true"
+              />
+              <CardTitle
+                id="voting-control-heading"
+                className="text-lg font-semibold tracking-tight"
+              >
+                Voting Control
+              </CardTitle>
+              <EventStatusBadge status={event.status} />
+            </div>
 
-          {event.status === "closed" ? (
-            <p
-              className="text-sm text-muted-foreground"
-              suppressHydrationWarning
-            >
-              {isEndedAutomatically && event.endsAt
-                ? `Voting ended automatically at ${formatEventDateTime(event.endsAt)}.`
-                : "Voting is currently closed. Start voting when Candidates and Titles are ready."}
-            </p>
-          ) : (
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm text-muted-foreground">
-              <span
-                className="inline-flex items-center gap-1.5"
+            {event.status === "closed" ? (
+              <p
+                className="text-sm text-muted-foreground"
                 suppressHydrationWarning
               >
-                <Clock className="size-4 shrink-0" aria-hidden="true" />
-                {event.endsAt
-                  ? `Closes automatically at ${formatEventDateTime(event.endsAt)}`
-                  : "No end time — close manually"}
-              </span>
+                {isEndedAutomatically && event.endsAt
+                  ? `Ended automatically at ${formatEventDateTime(event.endsAt)}.`
+                  : "Closed. Start voting when ready."}
+              </p>
+            ) : (
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm text-muted-foreground">
+                <span
+                  className="inline-flex items-center gap-1.5"
+                  suppressHydrationWarning
+                >
+                  <Clock className="size-4 shrink-0" aria-hidden="true" />
+                  {event.endsAt
+                    ? `Closes ${formatEventDateTime(event.endsAt)}`
+                    : "Closes manually"}
+                </span>
 
-              {!isEditingEndTime ? (
-                <div className="flex items-center gap-2">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="xs"
-                    disabled={isBusy}
-                    onClick={openEndTimeEditor}
-                  >
-                    {event.endsAt ? "Edit end time" : "Set end time"}
-                  </Button>
-                  {event.endsAt ? (
+                {!isEditingEndTime ? (
+                  <div className="flex items-center gap-2">
                     <Button
                       type="button"
-                      variant="ghost"
+                      variant="outline"
                       size="xs"
                       disabled={isBusy}
-                      onClick={handleClearEndTime}
+                      onClick={openEndTimeEditor}
                     >
-                      {pendingAction === "clear-end" ? "Clearing…" : "Clear"}
+                      {event.endsAt ? "Edit end time" : "Set end time"}
                     </Button>
-                  ) : null}
-                </div>
-              ) : null}
-            </div>
-          )}
-        </div>
-
-        <div className="flex shrink-0 items-center gap-2">
-          {event.status === "closed" ? (
-            <Button type="button" disabled={isBusy} onClick={openStartDialog}>
-              <Play data-icon="inline-start" aria-hidden="true" />
-              Start Voting
-            </Button>
-          ) : (
-            <Button
-              type="button"
-              variant="destructive"
-              disabled={isBusy}
-              onClick={handleCloseVoting}
-            >
-              <Square data-icon="inline-start" aria-hidden="true" />
-              {pendingAction === "close" ? "Closing…" : "Close Voting"}
-            </Button>
-          )}
-        </div>
-      </div>
-
-      {event.status === "open" && isEditingEndTime ? (
-        <form
-          noValidate
-          onSubmit={handleSaveEndTime}
-          className="flex flex-col gap-4 rounded-xl border bg-muted/30 p-4"
-        >
-          <EndTimeField
-            id="edit-voting-ends-at"
-            label="Automatic end time"
-            value={editEndTimeInput}
-            disabled={isBusy}
-            helperText="Enter a future time to close automatically, or leave blank to close manually."
-            onChange={setEditEndTimeInput}
-          />
-
-          {editError ? (
-            <p role="alert" className="text-sm text-destructive">
-              {editError}
-            </p>
-          ) : null}
-
-          <div className="flex flex-wrap items-center justify-end gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={isBusy}
-              onClick={() => {
-                setEditError(null);
-                setIsEditingEndTime(false);
-              }}
-            >
-              Cancel
-            </Button>
-            <Button type="submit" size="sm" disabled={isBusy}>
-              {pendingAction === "save-end" ? "Saving…" : "Save end time"}
-            </Button>
+                    {event.endsAt ? (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="xs"
+                        disabled={isBusy}
+                        onClick={handleClearEndTime}
+                      >
+                        {pendingAction === "clear-end" ? "Clearing…" : "Clear"}
+                      </Button>
+                    ) : null}
+                  </div>
+                ) : null}
+              </div>
+            )}
           </div>
-        </form>
-      ) : null}
 
-      {cardError ? (
-        <p role="alert" className="text-sm text-destructive">
-          {cardError}
-        </p>
-      ) : null}
+          <div className="flex shrink-0 items-center gap-2">
+            {event.status === "closed" ? (
+              <Button type="button" disabled={isBusy} onClick={openStartDialog}>
+                <Play data-icon="inline-start" aria-hidden="true" />
+                Start Voting
+              </Button>
+            ) : (
+              <Button
+                type="button"
+                variant="destructive"
+                disabled={isBusy}
+                onClick={handleCloseVoting}
+              >
+                <Square data-icon="inline-start" aria-hidden="true" />
+                {pendingAction === "close" ? "Closing…" : "Close Voting"}
+              </Button>
+            )}
+          </div>
+        </CardHeader>
+
+        {cardError ? (
+          <CardContent>
+            <Alert variant="destructive">
+              <AlertCircle aria-hidden="true" />
+              <AlertDescription>{cardError}</AlertDescription>
+            </Alert>
+          </CardContent>
+        ) : null}
+      </Card>
+
+      <Dialog
+        open={event.status === "open" && isEditingEndTime}
+        onOpenChange={(open) => {
+          if (isBusy) return;
+          if (!open) {
+            setEditError(null);
+            setIsEditingEndTime(false);
+          }
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>
+              {event.endsAt ? "Edit end time" : "Set end time"}
+            </DialogTitle>
+            <DialogDescription>
+              Schedule an automatic close time, or leave blank to close
+              manually.
+            </DialogDescription>
+          </DialogHeader>
+
+          <form
+            noValidate
+            onSubmit={handleSaveEndTime}
+            className="flex flex-col gap-4"
+          >
+            <FieldGroup className="gap-4">
+              <EndTimeField
+                id="edit-voting-ends-at"
+                label="Automatic end time"
+                value={editEndTimeInput}
+                disabled={isBusy}
+                helperText="Future time to auto-close, or leave blank."
+                error={editError}
+                onChange={setEditEndTimeInput}
+              />
+            </FieldGroup>
+
+            <DialogFooter>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={isBusy}
+                onClick={() => {
+                  setEditError(null);
+                  setIsEditingEndTime(false);
+                }}
+              >
+                Cancel
+              </Button>
+              <Button type="submit" disabled={isBusy}>
+                {pendingAction === "save-end" ? "Saving…" : "Save"}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
 
       <Dialog
         open={isStartDialogOpen}
@@ -385,8 +434,7 @@ export function VotingControl({ event }: { event: SerializedVotingEvent }) {
           <DialogHeader>
             <DialogTitle>Start Voting</DialogTitle>
             <DialogDescription>
-              Voters will be able to submit Votes immediately. You can
-              optionally schedule an automatic end time.
+              Opens voting immediately. End time is optional.
             </DialogDescription>
           </DialogHeader>
 
@@ -395,20 +443,17 @@ export function VotingControl({ event }: { event: SerializedVotingEvent }) {
             onSubmit={handleStartSubmit}
             className="flex flex-col gap-4"
           >
-            <EndTimeField
-              id="start-voting-ends-at"
-              label="Automatic end time"
-              value={startEndTimeInput}
-              disabled={isBusy}
-              helperText="Leave blank to keep voting open until you close it manually."
-              onChange={setStartEndTimeInput}
-            />
-
-            {startDialogError ? (
-              <p role="alert" className="text-sm text-destructive">
-                {startDialogError}
-              </p>
-            ) : null}
+            <FieldGroup className="gap-4">
+              <EndTimeField
+                id="start-voting-ends-at"
+                label="Automatic end time"
+                value={startEndTimeInput}
+                disabled={isBusy}
+                helperText="Leave blank to close manually."
+                error={startDialogError}
+                onChange={setStartEndTimeInput}
+              />
+            </FieldGroup>
 
             <DialogFooter>
               <Button

@@ -1,9 +1,10 @@
 "use client";
 
 import { cn } from "cn";
-import { Pencil, Star, Trash2 } from "lucide-react";
+import { AlertCircle, Pencil, Star, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { type FormEvent, useEffect, useState } from "react";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -13,7 +14,15 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import {
+  Field,
+  FieldError,
+  FieldGroup,
+  FieldLabel,
+} from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
 import {
   deleteEventAction,
   renameEventAction,
@@ -56,7 +65,7 @@ export function EventActions({
       }
       router.refresh();
     } catch {
-      setError("Network error. Please try again.");
+      setError("Network error. Try again.");
     } finally {
       setIsBusy(false);
     }
@@ -81,7 +90,7 @@ export function EventActions({
       setIsRenameOpen(false);
       router.refresh();
     } catch {
-      setRenameError("Network error. Please try again.");
+      setRenameError("Network error. Try again.");
     } finally {
       setIsBusy(false);
     }
@@ -101,27 +110,21 @@ export function EventActions({
       router.push("/admin");
       router.refresh();
     } catch {
-      setDeleteError("Network error. Please try again.");
+      setDeleteError("Network error. Try again.");
       setIsBusy(false);
     }
   }
 
+  const featuredSwitchId = `featured-event-switch-${eventId}`;
+
   return (
     <div className="flex flex-col gap-2 sm:items-end">
       <div className="flex flex-wrap items-center gap-2 sm:justify-end">
-        <button
-          type="button"
-          role="switch"
-          aria-checked={isFeatured}
-          aria-label={
-            isFeatured
-              ? "Featured Event (click to clear)"
-              : "Set as Featured Event"
-          }
-          disabled={isBusy}
-          onClick={handleToggleFeatured}
+        <Label
+          htmlFor={featuredSwitchId}
           className={cn(
-            "group inline-flex h-9 cursor-pointer items-center gap-2.5 rounded-full border px-3 text-xs font-semibold transition-all duration-200 focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-60",
+            "h-9 cursor-pointer gap-2.5 rounded-full border px-3 text-xs font-semibold transition-all duration-200",
+            isBusy && "cursor-not-allowed opacity-60",
             isFeatured
               ? "border-amber-500/50 bg-gradient-to-r from-amber-500/15 to-yellow-500/10 text-amber-700 shadow-[0_0_0_1px_rgba(245,158,11,0.35),0_0_16px_-4px_rgba(245,158,11,0.35)] hover:from-amber-500/20 hover:to-yellow-500/15 dark:text-amber-300"
               : "border-border bg-card text-muted-foreground hover:border-amber-500/40 hover:text-foreground",
@@ -129,27 +132,25 @@ export function EventActions({
         >
           <Star
             className={cn(
-              "size-4 shrink-0 transition-transform duration-200 group-hover:scale-110",
+              "size-4 shrink-0 transition-transform duration-200",
               isFeatured && "fill-amber-500 text-amber-500",
             )}
             aria-hidden="true"
           />
           <span>{isFeatured ? "Featured" : "Feature event"}</span>
-          <span
-            aria-hidden="true"
-            className={cn(
-              "relative inline-flex h-[18px] w-8 items-center rounded-full transition-colors",
-              isFeatured ? "bg-amber-500" : "bg-muted-foreground/30",
-            )}
-          >
-            <span
-              className={cn(
-                "inline-block size-3.5 rounded-full bg-white shadow transition-transform duration-200",
-                isFeatured ? "translate-x-4" : "translate-x-0.5",
-              )}
-            />
-          </span>
-        </button>
+          <Switch
+            id={featuredSwitchId}
+            checked={isFeatured}
+            disabled={isBusy}
+            aria-label={
+              isFeatured
+                ? "Featured Event (click to clear)"
+                : "Set as Featured Event"
+            }
+            onCheckedChange={() => void handleToggleFeatured()}
+            className={cn(isFeatured && "data-checked:bg-amber-500")}
+          />
+        </Label>
 
         <Button
           type="button"
@@ -184,9 +185,10 @@ export function EventActions({
       </div>
 
       {error ? (
-        <p role="alert" className="text-sm text-destructive">
-          {error}
-        </p>
+        <Alert variant="destructive">
+          <AlertCircle aria-hidden="true" />
+          <AlertDescription>{error}</AlertDescription>
+        </Alert>
       ) : null}
 
       <Dialog
@@ -203,34 +205,25 @@ export function EventActions({
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Rename Event</DialogTitle>
-            <DialogDescription>
-              Update the name displayed to voters and in the admin list.
-            </DialogDescription>
+            <DialogDescription>Change the event name.</DialogDescription>
           </DialogHeader>
 
           <form onSubmit={handleRenameSubmit} className="flex flex-col gap-4">
-            <div className="flex flex-col gap-1.5">
-              <label
-                htmlFor="rename-event-input"
-                className="text-sm font-medium"
-              >
-                Event name
-              </label>
-              <Input
-                id="rename-event-input"
-                aria-label="Edit event name"
-                value={draftName}
-                onChange={(e) => setDraftName(e.target.value)}
-                disabled={isBusy}
-                autoFocus
-              />
-            </div>
-
-            {renameError ? (
-              <p role="alert" className="text-sm text-destructive">
-                {renameError}
-              </p>
-            ) : null}
+            <FieldGroup className="gap-4">
+              <Field data-invalid={renameError ? true : undefined}>
+                <FieldLabel htmlFor="rename-event-input">Event name</FieldLabel>
+                <Input
+                  id="rename-event-input"
+                  aria-label="Edit event name"
+                  aria-invalid={renameError ? true : undefined}
+                  value={draftName}
+                  onChange={(e) => setDraftName(e.target.value)}
+                  disabled={isBusy}
+                  autoFocus
+                />
+                {renameError ? <FieldError>{renameError}</FieldError> : null}
+              </Field>
+            </FieldGroup>
 
             <DialogFooter>
               <Button
@@ -265,23 +258,24 @@ export function EventActions({
           <DialogHeader>
             <DialogTitle>Delete &ldquo;{eventName}&rdquo;?</DialogTitle>
             <DialogDescription>
-              This permanently deletes this event along with all of its
-              candidates, photos, titles, and votes. This action cannot be
-              undone.
+              Deletes this event, all candidates, titles, and votes.
             </DialogDescription>
           </DialogHeader>
 
           {isFeatured ? (
-            <p className="text-sm font-medium text-foreground">
-              This is currently the Featured Event. Deleting it will return the
-              public homepage to its empty state.
-            </p>
+            <Alert>
+              <Star aria-hidden="true" />
+              <AlertDescription>
+                Featured Event — deleting clears the homepage.
+              </AlertDescription>
+            </Alert>
           ) : null}
 
           {deleteError ? (
-            <p role="alert" className="text-sm text-destructive">
-              {deleteError}
-            </p>
+            <Alert variant="destructive">
+              <AlertCircle aria-hidden="true" />
+              <AlertDescription>{deleteError}</AlertDescription>
+            </Alert>
           ) : null}
 
           <DialogFooter>

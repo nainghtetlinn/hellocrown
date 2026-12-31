@@ -614,7 +614,10 @@ test.describe("HelloCrown smoke E2E", () => {
 
           // Verify gender selector is disabled for voted Title while renaming succeeds
           const kingRow = adminPage.locator("li", { hasText: "King" });
-          await kingRow.getByRole("button", { name: /rename/i }).click();
+          await kingRow
+            .getByRole("button", { name: /actions for king/i })
+            .click();
+          await adminPage.getByRole("menuitem", { name: /^rename$/i }).click();
           const editTitleDialog = adminPage.getByRole("dialog");
           await expect(
             editTitleDialog.locator("#edit-title-gender"),
@@ -676,7 +679,10 @@ test.describe("HelloCrown smoke E2E", () => {
           const bestSmileRow = adminPage.locator("li", {
             hasText: "Best Smile",
           });
-          await bestSmileRow.getByRole("button", { name: /^delete$/i }).click();
+          await bestSmileRow
+            .getByRole("button", { name: /actions for best smile/i })
+            .click();
+          await adminPage.getByRole("menuitem", { name: /^delete$/i }).click();
           const deleteTitleDialog = adminPage.getByRole("dialog");
           await expect(
             deleteTitleDialog.getByText(
