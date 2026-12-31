@@ -638,7 +638,10 @@ test.describe("HelloCrown smoke E2E", () => {
           const bobCard = adminPage.locator("article", {
             hasText: "Bob Photo",
           });
-          await bobCard.getByRole("button", { name: /edit/i }).click();
+          await bobCard
+            .getByRole("button", { name: /actions for bob photo/i })
+            .click();
+          await adminPage.getByRole("menuitem", { name: /^edit$/i }).click();
           const editCandidateDialog = adminPage.getByRole("dialog");
           await expect(
             editCandidateDialog.locator("#edit-candidate-gender"),

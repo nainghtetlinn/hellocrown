@@ -4,8 +4,11 @@ import {
   AlertTriangle,
   ChevronLeft,
   ChevronRight,
+  GalleryHorizontal,
   ImagePlus,
+  LayoutGrid,
   Lock,
+  MoreVertical,
   Pencil,
   Plus,
   Trash2,
@@ -21,7 +24,6 @@ import {
   useState,
 } from "react";
 import { CandidatePhoto } from "@/components/candidate-photo";
-import { GenderBadge } from "@/components/gender-badge";
 import { GenderSelect } from "@/components/gender-select";
 import { Button } from "@/components/ui/button";
 import {
@@ -38,7 +40,15 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import {
   CANDIDATE_PHOTO_ACCEPT,
   CandidatePhotoValidationError,
@@ -68,15 +78,102 @@ function validateClientPhotoFile(file: File): string | null {
   }
 }
 
-function CandidateGenderCarousel({
+type CandidatesViewMode = "carousel" | "grid";
+
+const VIEW_MODE_STORAGE_KEY = "hello-crown:admin-candidates-view-mode";
+
+function CandidateCard({
+  candidate,
+  isRosterLocked,
+  controlsDisabled,
+  onStartEdit,
+  onRequestDelete,
+}: {
+  candidate: SerializedCandidate;
+  isRosterLocked: boolean;
+  controlsDisabled: boolean;
+  onStartEdit: (candidate: SerializedCandidate) => void;
+  onRequestDelete: (candidate: SerializedCandidate) => void;
+}) {
+  return (
+    <article className="flex h-full flex-col overflow-hidden rounded-xl border bg-background">
+      <div className="relative overflow-hidden border-b bg-muted">
+        <CandidatePhoto
+          src={candidate.photoUrl}
+          alt={`${candidate.name} (${candidate.rollNo})`}
+        />
+        {!isRosterLocked ? (
+          <div className="absolute top-1.5 right-1.5">
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                render={
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="icon-xs"
+                    disabled={controlsDisabled}
+                    aria-label={`Actions for ${candidate.name}`}
+                    className="rounded-full bg-background/85 text-foreground shadow-sm backdrop-blur-sm hover:bg-background"
+                  />
+                }
+              >
+                <MoreVertical aria-hidden="true" />
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-auto min-w-36">
+                <DropdownMenuGroup>
+                  <DropdownMenuItem
+                    disabled={controlsDisabled}
+                    onClick={() => onStartEdit(candidate)}
+                  >
+                    <Pencil aria-hidden="true" />
+                    Edit
+                  </DropdownMenuItem>
+                  <DropdownMenuItem
+                    variant="destructive"
+                    disabled={controlsDisabled}
+                    onClick={() => onRequestDelete(candidate)}
+                  >
+                    <Trash2 aria-hidden="true" />
+                    Delete
+                  </DropdownMenuItem>
+                </DropdownMenuGroup>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
+        ) : null}
+      </div>
+
+      <div className="flex flex-col gap-0.5 p-2">
+        <h4
+          title={candidate.name}
+          className="truncate text-xs font-medium leading-snug"
+        >
+          {candidate.name}
+        </h4>
+        <p
+          title={candidate.rollNo}
+          className="truncate text-xs text-muted-foreground leading-snug"
+        >
+          {candidate.rollNo}
+        </p>
+      </div>
+    </article>
+  );
+}
+
+function CandidateGenderSection({
   label,
   candidates,
+  viewMode,
+  isRosterLocked,
   controlsDisabled,
   onStartEdit,
   onRequestDelete,
 }: {
   label: string;
   candidates: SerializedCandidate[];
+  viewMode: CandidatesViewMode;
+  isRosterLocked: boolean;
   controlsDisabled: boolean;
   onStartEdit: (candidate: SerializedCandidate) => void;
   onRequestDelete: (candidate: SerializedCandidate) => void;
@@ -100,6 +197,13 @@ function CandidateGenderCarousel({
     };
   }, [api]);
 
+  const cardProps = {
+    isRosterLocked,
+    controlsDisabled,
+    onStartEdit,
+    onRequestDelete,
+  };
+
   return (
     <div className="flex flex-col gap-3">
       <div className="flex items-center justify-between gap-2">
@@ -110,7 +214,7 @@ function CandidateGenderCarousel({
           </span>
         </div>
 
-        {candidates.length > 1 ? (
+        {viewMode === "carousel" && candidates.length > 1 ? (
           <div className="flex items-center gap-1.5">
             <Button
               type="button"
@@ -142,6 +246,17 @@ function CandidateGenderCarousel({
         <div className="rounded-xl border border-dashed bg-muted/20 p-6 text-center text-sm text-muted-foreground">
           No {label.toLowerCase()} added yet.
         </div>
+      ) : viewMode === "grid" ? (
+        <div className="flex flex-wrap gap-2 sm:gap-2.5 lg:gap-3">
+          {candidates.map((candidate) => (
+            <div
+              key={candidate.id}
+              className="w-[86px] shrink-0 sm:w-[116px] lg:w-[104px]"
+            >
+              <CandidateCard candidate={candidate} {...cardProps} />
+            </div>
+          ))}
+        </div>
       ) : (
         <Carousel
           setApi={setApi}
@@ -152,53 +267,9 @@ function CandidateGenderCarousel({
             {candidates.map((candidate) => (
               <CarouselItem
                 key={candidate.id}
-                className="basis-full sm:basis-1/2 lg:basis-1/3"
+                className="basis-[85%] sm:basis-[45%] lg:basis-[30%]"
               >
-                <article className="flex h-full flex-col overflow-hidden rounded-xl border bg-background">
-                  <div className="relative overflow-hidden border-b bg-muted">
-                    <CandidatePhoto
-                      src={candidate.photoUrl}
-                      alt={`${candidate.name} (${candidate.rollNo})`}
-                    />
-                  </div>
-
-                  <div className="flex flex-1 flex-col gap-3 p-4">
-                    <div className="flex flex-col gap-1">
-                      <div className="flex items-start justify-between gap-2">
-                        <h4 className="truncate font-medium">
-                          {candidate.name}
-                        </h4>
-                        <GenderBadge gender={candidate.gender} />
-                      </div>
-                      <p className="text-sm text-muted-foreground">
-                        Roll No: {candidate.rollNo}
-                      </p>
-                    </div>
-
-                    <div className="mt-auto flex flex-wrap items-center gap-2 pt-1">
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        disabled={controlsDisabled}
-                        onClick={() => onStartEdit(candidate)}
-                      >
-                        <Pencil data-icon="inline-start" aria-hidden="true" />
-                        Edit
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="destructive"
-                        size="sm"
-                        disabled={controlsDisabled}
-                        onClick={() => onRequestDelete(candidate)}
-                      >
-                        <Trash2 data-icon="inline-start" aria-hidden="true" />
-                        Delete
-                      </Button>
-                    </div>
-                  </div>
-                </article>
+                <CandidateCard candidate={candidate} {...cardProps} />
               </CarouselItem>
             ))}
           </CarouselContent>
@@ -249,6 +320,29 @@ export function CandidatesManager({
   const [deletingCandidate, setDeletingCandidate] =
     useState<SerializedCandidate | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [viewMode, setViewMode] = useState<CandidatesViewMode>("carousel");
+
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem(VIEW_MODE_STORAGE_KEY);
+      if (saved === "carousel" || saved === "grid") {
+        setViewMode(saved);
+      }
+    } catch {
+      // Ignore storage errors (e.g., disabled storage)
+    }
+  }, []);
+
+  function handleViewModeChange(values: string[]) {
+    const next = values[0];
+    if (next !== "carousel" && next !== "grid") return;
+    setViewMode(next);
+    try {
+      window.localStorage.setItem(VIEW_MODE_STORAGE_KEY, next);
+    } catch {
+      // Ignore storage errors (e.g., private browsing quota)
+    }
+  }
 
   const maleCandidates = useMemo(
     () => initialCandidates.filter((candidate) => candidate.gender === "male"),
@@ -505,7 +599,9 @@ export function CandidatesManager({
     deletingCandidate !== null
       ? (titleChoiceCounts[deletingCandidate.id] ?? 0)
       : 0;
-  const sharedCarouselProps = {
+  const sharedSectionProps = {
+    viewMode,
+    isRosterLocked,
     controlsDisabled,
     onStartEdit: startEdit,
     onRequestDelete: (candidate: SerializedCandidate) => {
@@ -526,27 +622,47 @@ export function CandidatesManager({
             </span>
           </div>
           <p className="text-sm text-muted-foreground">
-            Browse Male and Female candidates separately using the carousels.
-            Each Candidate needs a unique roll number and a JPEG, PNG, or WebP
-            photo (max 5 MB).
+            Browse Male and Female candidates separately in carousel or grid
+            view. Each Candidate needs a unique roll number and a JPEG, PNG, or
+            WebP photo (max 5 MB).
           </p>
         </div>
 
-        {!isRosterLocked ? (
-          <Button
-            type="button"
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <ToggleGroup
+            variant="outline"
             size="sm"
-            className="w-fit shrink-0"
-            disabled={controlsDisabled}
-            onClick={() => {
-              resetAddDialog();
-              setIsAddOpen(true);
-            }}
+            spacing={0}
+            aria-label="Candidates view mode"
+            value={[viewMode]}
+            onValueChange={handleViewModeChange}
           >
-            <Plus data-icon="inline-start" aria-hidden="true" />
-            Add Candidate
-          </Button>
-        ) : null}
+            <ToggleGroupItem value="carousel" aria-label="Carousel view">
+              <GalleryHorizontal data-icon="inline-start" aria-hidden="true" />
+              Carousel
+            </ToggleGroupItem>
+            <ToggleGroupItem value="grid" aria-label="Grid view">
+              <LayoutGrid data-icon="inline-start" aria-hidden="true" />
+              Grid
+            </ToggleGroupItem>
+          </ToggleGroup>
+
+          {!isRosterLocked ? (
+            <Button
+              type="button"
+              size="sm"
+              className="w-fit shrink-0"
+              disabled={controlsDisabled}
+              onClick={() => {
+                resetAddDialog();
+                setIsAddOpen(true);
+              }}
+            >
+              <Plus data-icon="inline-start" aria-hidden="true" />
+              Add Candidate
+            </Button>
+          ) : null}
+        </div>
       </div>
 
       {isRosterLocked ? (
@@ -579,16 +695,16 @@ export function CandidatesManager({
         </div>
       ) : (
         <div className="flex flex-col gap-6">
-          <CandidateGenderCarousel
+          <CandidateGenderSection
             label="Male Candidates"
             candidates={maleCandidates}
-            {...sharedCarouselProps}
+            {...sharedSectionProps}
           />
           <div className="border-t" />
-          <CandidateGenderCarousel
+          <CandidateGenderSection
             label="Female Candidates"
             candidates={femaleCandidates}
-            {...sharedCarouselProps}
+            {...sharedSectionProps}
           />
         </div>
       )}

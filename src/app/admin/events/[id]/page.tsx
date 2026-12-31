@@ -142,6 +142,8 @@ async function EventDetailContent({
         <ResultsPanel
           initialResults={eventResults}
           initialFetchedAt={fetchedAtIso}
+          votingStatus={event.status}
+          votingEndsAt={event.endsAt ? event.endsAt.toISOString() : null}
         />
 
         <TitlesManager
