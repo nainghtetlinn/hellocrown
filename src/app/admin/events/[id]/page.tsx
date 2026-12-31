@@ -3,6 +3,9 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
 import { EventStatusBadge } from "@/components/event-status-badge";
+import { Alert, AlertTitle } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
 import { getDb } from "@/db";
 import { isAdminSession } from "@/lib/auth/admin-guard";
 import { getServerSession } from "@/lib/auth/session";
@@ -31,20 +34,21 @@ async function EventDetailContent({
 
   if (!isAdminSession(session)) {
     return (
-      <main className="flex flex-1 flex-col items-center justify-center px-6 py-16 text-center">
-        <div className="flex max-w-md flex-col items-center gap-4 rounded-2xl border bg-card p-8 text-card-foreground shadow-sm">
-          <div className="flex size-12 items-center justify-center rounded-2xl bg-destructive/10 text-destructive">
-            <ShieldAlert className="size-6" aria-hidden="true" />
-          </div>
-          <h1 className="text-xl font-semibold tracking-tight">
-            Admin access required
-          </h1>
-          <p className="text-sm text-muted-foreground">
-            Signed in as {session.user.email}, which does not have administrator
-            permissions.
-          </p>
-          <SignOutButton />
-        </div>
+      <main className="flex flex-1 flex-col items-center justify-center px-4 py-12 text-center sm:px-6 sm:py-16">
+        <Card className="w-full max-w-md shadow-sm">
+          <CardContent className="flex flex-col items-center gap-4">
+            <div className="flex size-12 items-center justify-center rounded-2xl bg-destructive/10 text-destructive">
+              <ShieldAlert className="size-6" aria-hidden="true" />
+            </div>
+            <h1 className="text-xl font-semibold tracking-tight">
+              Admin access required
+            </h1>
+            <p className="text-sm text-muted-foreground">
+              {session.user.email} does not have admin access.
+            </p>
+            <SignOutButton />
+          </CardContent>
+        </Card>
       </main>
     );
   }
@@ -87,15 +91,18 @@ async function EventDetailContent({
     <div className="flex flex-1 flex-col">
       <AdminHeader email={session.user.email} />
 
-      <main className="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-6 px-6 py-10">
+      <main className="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-4 px-3 py-5 sm:gap-6 sm:px-6 sm:py-10">
         <div className="flex flex-col gap-4">
-          <Link
-            href="/admin"
-            className="inline-flex w-fit items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"
+          <Button
+            variant="ghost"
+            size="sm"
+            nativeButton={false}
+            className="w-fit -ml-2 text-muted-foreground hover:text-foreground"
+            render={<Link href="/admin" />}
           >
-            <ArrowLeft className="size-4" aria-hidden="true" />
+            <ArrowLeft data-icon="inline-start" aria-hidden="true" />
             Back to Events
-          </Link>
+          </Button>
 
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex min-w-0 flex-wrap items-center gap-2.5">
@@ -114,20 +121,13 @@ async function EventDetailContent({
         </div>
 
         {event.isRosterLocked ? (
-          <output className="flex items-start gap-3 rounded-2xl border border-amber-500/30 bg-amber-500/10 p-4 text-sm text-amber-900 dark:text-amber-200">
-            <Lock className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-            <div>
-              <p className="font-medium">
-                Voting is currently open. Close voting to edit Candidates and
-                Titles.
-              </p>
-              <p className="mt-0.5 text-amber-800/90 dark:text-amber-200/90">
-                Candidates and Titles are locked while voting is open. Close
-                voting below to make changes, then start voting again when
-                ready.
-              </p>
-            </div>
-          </output>
+          <Alert className="rounded-2xl border-amber-500/30 bg-amber-500/10 text-amber-900 dark:text-amber-200">
+            <Lock aria-hidden="true" />
+            <AlertTitle>
+              Voting is currently open. Close voting to edit Candidates and
+              Titles.
+            </AlertTitle>
+          </Alert>
         ) : null}
 
         <VotingControl
@@ -142,8 +142,6 @@ async function EventDetailContent({
         <ResultsPanel
           initialResults={eventResults}
           initialFetchedAt={fetchedAtIso}
-          votingStatus={event.status}
-          votingEndsAt={event.endsAt ? event.endsAt.toISOString() : null}
         />
 
         <TitlesManager

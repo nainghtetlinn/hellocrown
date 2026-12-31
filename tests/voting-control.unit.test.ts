@@ -37,14 +37,12 @@ describe("VotingControl", () => {
 
     expect(html).toContain("Voting Control");
     expect(html).toContain(">Closed<");
-    expect(html).toContain(
-      "Voting is currently closed. Start voting when Candidates and Titles are ready.",
-    );
+    expect(html).toContain("Closed. Start voting when ready.");
     expect(html).toContain("Start Voting");
     expect(html).not.toContain('type="datetime-local"');
     expect(html).not.toContain("Manual override");
     expect(html).not.toContain("Following schedule");
-    expect(html).not.toContain("Voting ended automatically");
+    expect(html).not.toContain("Ended automatically");
     expect(html).not.toContain("Close Voting");
   });
 
@@ -57,7 +55,7 @@ describe("VotingControl", () => {
     });
 
     expect(html).toContain(">Closed<");
-    expect(html).toContain("Voting ended automatically at ");
+    expect(html).toContain("Ended automatically at ");
     expect(html).toContain("Start Voting");
     expect(html).not.toContain('type="datetime-local"');
     expect(html).not.toContain("Manual override");
@@ -73,13 +71,13 @@ describe("VotingControl", () => {
     });
 
     expect(html).toContain(">Open<");
-    expect(html).toContain("Closes automatically at ");
+    expect(html).toContain("Closes ");
     expect(html).toContain("Edit end time");
     expect(html).toContain("Clear");
     expect(html).toContain("Close Voting");
     expect(html).not.toContain("Start Voting");
     expect(html).not.toContain("Manual override");
-    expect(html).not.toContain("No end time");
+    expect(html).not.toContain("Closes manually");
   });
 
   it("renders Open badge, manual-close message, Set end time, and Close Voting without Clear when open with no end time", () => {
@@ -91,7 +89,7 @@ describe("VotingControl", () => {
     });
 
     expect(html).toContain(">Open<");
-    expect(html).toContain("No end time — close manually");
+    expect(html).toContain("Closes manually");
     expect(html).toContain("Set end time");
     expect(html).toContain("Close Voting");
     expect(html).not.toContain("Clear");

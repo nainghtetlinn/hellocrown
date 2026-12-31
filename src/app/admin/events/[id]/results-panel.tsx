@@ -1,26 +1,34 @@
 "use client";
 
 import { cn } from "cn";
-import { BarChart3, Crown, RefreshCw } from "lucide-react";
-import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { AlertCircle, BarChart3, Crown, RefreshCw } from "lucide-react";
+import { useEffect, useState } from "react";
 import { Bar, BarChart, LabelList, XAxis, YAxis } from "recharts";
 import { CandidatePhoto } from "@/components/candidate-photo";
 import { GenderBadge } from "@/components/gender-badge";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
 import {
   type ChartConfig,
   ChartContainer,
   ChartTooltip,
 } from "@/components/ui/chart";
+import { Empty, EmptyDescription, EmptyHeader } from "@/components/ui/empty";
+import { Separator } from "@/components/ui/separator";
 import { formatEventTime } from "@/lib/events/datetime";
 import type { AdminEventResults, TitleTally } from "@/lib/events/results";
-import type { EventStatus } from "@/lib/events/state-machine";
 import { getEventResultsAction } from "./actions";
 
-const POLL_INTERVAL_MS = 3000;
 const ROW_HEIGHT = 48;
-const CHART_VERTICAL_PADDING = 22;
+const CHART_VERTICAL_PADDING = 18;
 
 type ChartDatum = {
   candidateId: string;
@@ -70,13 +78,13 @@ function CandidateAvatarTick({
   return (
     <g transform={`translate(${numX},${numY})`}>
       <foreignObject
-        x={-58}
+        x={-54}
         y={-26}
-        width={54}
+        width={52}
         height={52}
         className="overflow-visible"
       >
-        <div className="flex size-full items-center justify-end pr-1">
+        <div className="flex size-full items-center justify-end pr-1.5">
           <div className={cn("relative shrink-0", avatarSize)}>
             <div className="size-full overflow-hidden rounded-lg border bg-muted [&_svg]:size-5">
               <CandidatePhoto
@@ -109,35 +117,36 @@ function CandidateBarTooltip({
   if (!active || !datum) return null;
 
   return (
-    <div className="grid min-w-44 gap-1 rounded-lg border border-border/50 bg-background px-3 py-2 text-xs shadow-xl">
-      <span className="font-semibold text-foreground">{datum.name}</span>
-      <p className="text-muted-foreground">Roll No: {datum.rollNo}</p>
-      <p className="font-medium tabular-nums text-foreground">
-        {datum.voteCount} {datum.voteCount === 1 ? "vote" : "votes"}{" "}
-        <span className="font-normal text-muted-foreground">
-          ({datum.sharePercent}%)
-        </span>
-      </p>
-    </div>
+    <Card
+      size="sm"
+      className="min-w-40 gap-1 rounded-lg bg-popover py-2 text-xs text-popover-foreground shadow-xl [--card-spacing:--spacing(2.5)]"
+    >
+      <CardContent className="flex flex-col gap-0.5">
+        <span className="font-semibold text-foreground">{datum.name}</span>
+        <p className="text-muted-foreground">Roll No: {datum.rollNo}</p>
+        <p className="font-medium tabular-nums text-foreground">
+          {datum.voteCount} {datum.voteCount === 1 ? "vote" : "votes"}{" "}
+          <span className="font-normal text-muted-foreground">
+            ({datum.sharePercent}%)
+          </span>
+        </p>
+      </CardContent>
+    </Card>
   );
 }
 
-function TitleResultsChart({
-  title,
-  animateBars,
-}: {
-  title: TitleTally;
-  animateBars: boolean;
-}) {
+function TitleResultsChart({ title }: { title: TitleTally }) {
   const visibleCandidates = title.candidates.filter(
     (candidate) => candidate.voteCount > 0,
   );
 
   if (visibleCandidates.length === 0) {
     return (
-      <p className="py-6 text-center text-sm text-muted-foreground">
-        No votes yet for this Title.
-      </p>
+      <Empty className="p-4 sm:p-6">
+        <EmptyHeader>
+          <EmptyDescription>No votes yet.</EmptyDescription>
+        </EmptyHeader>
+      </Empty>
     );
   }
 
@@ -169,7 +178,7 @@ function TitleResultsChart({
   const byId = new Map(data.map((item) => [item.candidateId, item]));
   const chartHeight = Math.max(
     data.length * ROW_HEIGHT + CHART_VERTICAL_PADDING,
-    70,
+    66,
   );
 
   return (
@@ -178,13 +187,13 @@ function TitleResultsChart({
         config={RESULTS_CHART_CONFIG}
         className="aspect-auto w-full"
         style={{ height: chartHeight }}
-        initialDimension={{ width: 320, height: chartHeight }}
+        initialDimension={{ width: 280, height: chartHeight }}
       >
         <BarChart
           accessibilityLayer
           data={data}
           layout="vertical"
-          margin={{ top: 14, right: 44, bottom: 8, left: 4 }}
+          margin={{ top: 12, right: 30, bottom: 6, left: 0 }}
         >
           <XAxis
             type="number"
@@ -197,7 +206,7 @@ function TitleResultsChart({
             dataKey="candidateId"
             axisLine={false}
             tickLine={false}
-            width={60}
+            width={54}
             tick={(tickProps) => (
               <CandidateAvatarTick
                 x={tickProps.x}
@@ -211,16 +220,11 @@ function TitleResultsChart({
             cursor={{ fill: "var(--muted)", opacity: 0.4 }}
             content={<CandidateBarTooltip />}
           />
-          <Bar
-            dataKey="voteCount"
-            radius={6}
-            barSize={36}
-            isAnimationActive={animateBars}
-          >
+          <Bar dataKey="voteCount" radius={6} barSize={36}>
             <LabelList
               dataKey="voteCount"
               position="right"
-              offset={8}
+              offset={6}
               className="fill-foreground text-xs font-semibold tabular-nums"
             />
           </Bar>
@@ -250,233 +254,146 @@ function TitleResultsChart({
 export function ResultsPanel({
   initialResults,
   initialFetchedAt,
-  votingStatus,
-  votingEndsAt,
 }: {
   initialResults: AdminEventResults;
   initialFetchedAt: string;
-  votingStatus: EventStatus;
-  votingEndsAt: string | null;
 }) {
-  const router = useRouter();
   const [results, setResults] = useState<AdminEventResults>(initialResults);
   const [lastUpdated, setLastUpdated] = useState<string>(initialFetchedAt);
-  const [isManualRefreshing, setIsManualRefreshing] = useState(false);
-  const [hasPolled, setHasPolled] = useState(false);
+  const [isRefreshing, setIsRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [isDeadlinePassed, setIsDeadlinePassed] = useState(false);
-
-  const inFlightRef = useRef(false);
-  const hasTriggeredCloseRefreshRef = useRef(false);
 
   useEffect(() => {
     setResults(initialResults);
     setLastUpdated(initialFetchedAt);
   }, [initialResults, initialFetchedAt]);
 
-  useEffect(() => {
-    if (votingStatus === "closed") {
-      hasTriggeredCloseRefreshRef.current = false;
-      setIsDeadlinePassed(false);
-    } else if (votingEndsAt === null || Date.now() < Date.parse(votingEndsAt)) {
-      hasTriggeredCloseRefreshRef.current = false;
-      setIsDeadlinePassed(false);
+  async function handleRefresh() {
+    setError(null);
+    setIsRefreshing(true);
+
+    try {
+      const response = await getEventResultsAction({
+        eventId: results.eventId,
+      });
+      if (!response.ok) {
+        setError(response.error);
+        return;
+      }
+      setResults(response.results);
+      setLastUpdated(new Date().toISOString());
+    } catch {
+      setError("Refresh failed. Try again.");
+    } finally {
+      setIsRefreshing(false);
     }
-  }, [votingStatus, votingEndsAt]);
-
-  const fetchResults = useCallback(
-    async (mode: "manual" | "poll") => {
-      if (mode === "poll" && inFlightRef.current) return;
-
-      inFlightRef.current = true;
-      if (mode === "manual") {
-        setError(null);
-        setIsManualRefreshing(true);
-      }
-
-      try {
-        const response = await getEventResultsAction({
-          eventId: results.eventId,
-        });
-        if (!response.ok) {
-          setError(response.error);
-          return;
-        }
-        setError(null);
-        setResults(response.results);
-        setLastUpdated(new Date().toISOString());
-        if (mode === "poll") {
-          setHasPolled(true);
-        }
-      } catch {
-        setError("Network error while refreshing results. Please try again.");
-      } finally {
-        inFlightRef.current = false;
-        if (mode === "manual") {
-          setIsManualRefreshing(false);
-        }
-      }
-    },
-    [results.eventId],
-  );
-
-  const isLive = votingStatus === "open" && !isDeadlinePassed;
-
-  useEffect(() => {
-    if (!isLive) return;
-
-    const endTimestamp = votingEndsAt ? Date.parse(votingEndsAt) : null;
-
-    const checkDeadlineAndPoll = () => {
-      if (endTimestamp !== null && Date.now() >= endTimestamp) {
-        setIsDeadlinePassed(true);
-        if (!hasTriggeredCloseRefreshRef.current) {
-          hasTriggeredCloseRefreshRef.current = true;
-          router.refresh();
-        }
-        return false;
-      }
-
-      if (document.visibilityState === "hidden") {
-        return true;
-      }
-
-      void fetchResults("poll");
-      return true;
-    };
-
-    const intervalId = window.setInterval(() => {
-      if (!checkDeadlineAndPoll()) {
-        window.clearInterval(intervalId);
-      }
-    }, POLL_INTERVAL_MS);
-
-    const handleVisibilityChange = () => {
-      if (document.visibilityState === "visible") {
-        checkDeadlineAndPoll();
-      }
-    };
-
-    document.addEventListener("visibilitychange", handleVisibilityChange);
-
-    return () => {
-      window.clearInterval(intervalId);
-      document.removeEventListener("visibilitychange", handleVisibilityChange);
-    };
-  }, [isLive, votingEndsAt, fetchResults, router]);
+  }
 
   const formattedUpdatedAt = formatEventTime(lastUpdated);
 
   return (
-    <section
-      aria-labelledby="results-heading"
-      className="flex flex-col gap-5 rounded-2xl border bg-card p-6 text-card-foreground shadow-sm"
-    >
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex flex-col gap-1">
-          <div className="flex items-center gap-2">
-            <BarChart3 className="size-5 text-primary" aria-hidden="true" />
-            <h2
-              id="results-heading"
-              className="text-lg font-semibold tracking-tight"
-            >
-              Results
-            </h2>
-          </div>
-          <p
-            className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground"
-            suppressHydrationWarning
-          >
-            <span>Last updated {formattedUpdatedAt}</span>
-            {isLive ? (
-              <span className="inline-flex items-center gap-1.5 font-medium text-primary">
-                <span
-                  aria-hidden="true"
-                  className="size-1.5 animate-pulse rounded-full bg-primary"
-                />
-                Live · every 3s
-              </span>
-            ) : (
-              <span>· Live counts tallied per Title.</span>
-            )}
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2.5">
-          <div className="flex items-baseline gap-2 rounded-xl border bg-background px-3.5 py-2">
-            <span className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-              Vote(s)
-            </span>
-            <span
-              data-testid="total-votes"
-              className="text-xl font-semibold tabular-nums leading-none"
-            >
-              {results.totalVotes}
-            </span>
-          </div>
-
-          <Button
-            type="button"
-            variant="outline"
-            aria-label="Refresh results"
-            disabled={isManualRefreshing}
-            onClick={() => void fetchResults("manual")}
-          >
-            <RefreshCw
-              data-icon="inline-start"
-              className={cn(isManualRefreshing && "animate-spin")}
-              aria-hidden="true"
-            />
-            {isManualRefreshing ? "Refreshing…" : "Refresh"}
-          </Button>
-        </div>
-      </div>
-
-      {error ? (
-        <p role="alert" className="text-sm text-destructive">
-          {error}
-        </p>
-      ) : null}
-
-      {results.titles.length === 0 ? (
-        <div className="rounded-xl border border-dashed bg-muted/20 p-8 text-center text-sm text-muted-foreground">
-          No Titles configured yet. Add Titles and Candidates to track live vote
-          counts here.
-        </div>
-      ) : (
-        <div className="grid gap-4 md:grid-cols-2">
-          {results.titles.map((title) => {
-            const headingId = `results-title-${title.titleId}`;
-
-            return (
-              <section
-                key={title.titleId}
-                aria-labelledby={headingId}
-                data-results-title-id={title.titleId}
-                data-results-title-name={title.name}
-                className="flex flex-col gap-3 rounded-xl border bg-background p-4"
+    <section aria-labelledby="results-heading">
+      <Card className="shadow-sm [--card-spacing:--spacing(3.5)] sm:[--card-spacing:--spacing(6)]">
+        <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex flex-col gap-1">
+            <div className="flex items-center gap-2">
+              <BarChart3 className="size-5 text-primary" aria-hidden="true" />
+              <CardTitle
+                id="results-heading"
+                className="text-lg font-semibold tracking-tight"
               >
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b pb-2.5">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <h3
-                      id={headingId}
-                      className="text-sm font-semibold tracking-tight"
-                    >
-                      {title.name}
-                    </h3>
-                    <GenderBadge gender={title.gender} />
-                  </div>
-                  <span className="text-xs font-medium tabular-nums text-muted-foreground">
-                    {title.totalTitleChoices} vote(s)
-                  </span>
-                </div>
+                Results
+              </CardTitle>
+            </div>
+            <CardDescription className="text-xs" suppressHydrationWarning>
+              Updated {formattedUpdatedAt}
+            </CardDescription>
+          </div>
 
-                <TitleResultsChart title={title} animateBars={!hasPolled} />
-              </section>
-            );
-          })}
-        </div>
-      )}
+          <div className="flex flex-wrap items-center gap-2">
+            <Badge
+              variant="outline"
+              className="h-8 gap-2 rounded-xl bg-background px-3"
+            >
+              <span className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+                Vote(s)
+              </span>
+              <span
+                data-testid="total-votes"
+                className="text-base font-semibold tabular-nums leading-none"
+              >
+                {results.totalVotes}
+              </span>
+            </Badge>
+
+            <Button
+              type="button"
+              variant="outline"
+              size="icon-sm"
+              aria-label="Refresh results"
+              disabled={isRefreshing}
+              onClick={() => void handleRefresh()}
+            >
+              <RefreshCw
+                className={cn(isRefreshing && "animate-spin")}
+                aria-hidden="true"
+              />
+            </Button>
+          </div>
+        </CardHeader>
+
+        <CardContent className="flex flex-col gap-3 sm:gap-4">
+          {error ? (
+            <Alert variant="destructive">
+              <AlertCircle aria-hidden="true" />
+              <AlertDescription>{error}</AlertDescription>
+            </Alert>
+          ) : null}
+
+          {results.titles.length === 0 ? (
+            <Empty className="border bg-muted/20 p-6 sm:p-8">
+              <EmptyHeader>
+                <EmptyDescription>No Titles yet.</EmptyDescription>
+              </EmptyHeader>
+            </Empty>
+          ) : (
+            <div className="grid gap-5 sm:gap-6 md:grid-cols-2">
+              {results.titles.map((title) => {
+                const headingId = `results-title-${title.titleId}`;
+
+                return (
+                  <section
+                    key={title.titleId}
+                    aria-labelledby={headingId}
+                    data-results-title-id={title.titleId}
+                    data-results-title-name={title.name}
+                    className="flex flex-col gap-2"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h3
+                          id={headingId}
+                          className="text-sm font-semibold tracking-tight"
+                        >
+                          {title.name}
+                        </h3>
+                        <GenderBadge gender={title.gender} />
+                      </div>
+                      <span className="text-xs font-medium tabular-nums text-muted-foreground">
+                        {title.totalTitleChoices} vote(s)
+                      </span>
+                    </div>
+
+                    <Separator />
+
+                    <TitleResultsChart title={title} />
+                  </section>
+                );
+              })}
+            </div>
+          )}
+        </CardContent>
+      </Card>
     </section>
   );
 }
